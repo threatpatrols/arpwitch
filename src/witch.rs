@@ -1,7 +1,4 @@
-class ArpWitchWitch:
-    @staticmethod
-    def witch():
-        return """
+pub const WITCH_ART: &str = r#"
                     %
                     @@            ,@@@@(@,
                     @@@@.     @@@@@@@@@@@@@@
@@ -35,4 +32,4 @@ class ArpWitchWitch:
                               @@@@
                                 @@@
                                  %@
-        """
+        "#;

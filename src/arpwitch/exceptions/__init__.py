@@ -1,2 +1,0 @@
-class ArpWitchException(Exception):
-    pass
