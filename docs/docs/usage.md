@@ -1,0 +1,95 @@
+# CLI & Events
+
+## Command-Line Reference
+
+| Flag | Default | Description |
+|---|---|---|
+| `-f, --datafile <path>` | `arpwitch.dat` | Path to the JSON datafile where ARP observations are stored. |
+| `-I, --interface <iface>` | *(all active)* | Network interface(s) to sniff on (repeatable). |
+| `--ndp` | `false` | Also capture IPv6 ICMPv6 Neighbor Discovery (NS/NA) alongside ARP. |
+| `--cidr-include <cidr>` | *(all)* | Only process source IPs matching these IPv4/IPv6 CIDR(s) (repeatable). |
+| `--cidr-exclude <cidr>` | *(none)* | Ignore source IPs matching these IPv4/IPv6 CIDR(s) (repeatable). |
+| `--dedup-ms <ms>` | `250` | Deduplication window in milliseconds for identical ARP frames (`0` disables). |
+| `--ignore-probes` | `false` | Ignore RFC 5227 ARP probes with sender IP `0.0.0.0`. |
+| `--oui-file <path>` | *(built-in)* | External IEEE OUI file (`oui.csv`, `oui.txt`, or TSV) **replacing** the built-in OUI database. |
+| `--request-new` | *(default)* | Select ARP request events for new IP/HW addresses or MAC changes. |
+| `--request-none` | — | Ignore all ARP request events. |
+| `--request-all` | — | Select all ARP request events. |
+| `--reply-new` | *(default)* | Select ARP reply events for new IP/HW addresses or MAC changes. |
+| `--reply-none` | — | Ignore all ARP reply events. |
+| `--reply-all` | — | Select all ARP reply events. |
+| `-e, --exec <cmd>` | — | Command to run asynchronously in the background worker pool on selected events. |
+| `--exec-nmap` | — | Built-in `--exec` preset running `nmap -n -T4 -Pn -oX arpwitch-nmap-{IP}-{ts}.xml {IP}`. |
+| `--exec-on <triggers>` | `all` | Fire `--exec` only on matching trigger categories (`all`, `new_ip`, `new_hw`, `mac_change`; comma-separated or repeatable). |
+| `--exec-user <user>` | *(current)* | Run `--exec` commands via `sudo -u <user>`. |
+| `--exec-timeout <secs>` | `30` | Max runtime per `--exec` subprocess before `SIGTERM`→`SIGKILL` on its process group. |
+| `--exec-concurrency <n>` | `4` | Max concurrent background `--exec` workers. |
+| `--exec-cooldown <secs>` | `0` | Per-host (`IP:HW`) cooldown in seconds between `--exec` runs. |
+| `-q, --query <query>` | — | Query datafile by exact IPv4, MAC, CIDR (`192.168.1.0/24`), vendor substring, or `all`. |
+| `-s, --stats` | — | Print datafile summary statistics and exit. |
+| `--format <json\|table>` | `json` | Output format for `--query` and `--stats` (`json` or `table`). |
+| `--oui-dump` | — | Dump the active OUI database as sorted `HEX6<TAB>Vendor` TSV to `stdout` and exit. |
+| `--completions <shell>` | — | Generate shell completion script (`bash`, `zsh`, `fish`, `elvish`, `powershell`) and exit. |
+| `-v, --version` | — | Print version JSON and exit. |
+| `-w, --witch` | — | Print ASCII witch to `stdout` and exit. |
+| `-d, --debug` | `false` | Emit verbose colored logs to `stderr`. |
+
+## NDJSON Event Schema
+
+Each triggered ARP event is written as a single compact JSON line to `stdout` (logs always go to `stderr`):
+
+```json
+{
+  "ts": "2026-12-31T00:00:00+00:00",
+  "op": "reply",
+  "ip": { "addr": "192.168.1.10", "new": false },
+  "hw": { "addr": "00:d0:ef:11:22:33", "new": false, "vendor": "IGT" },
+  "dst": { "hw": "00:00:00:00:00:00", "ip": "192.168.1.10" },
+  "trigger": "mac_change_reply",
+  "iface": "eth0",
+  "gratuitous": true,
+  "mac_change": {
+    "previous_hw": ["00:22:72:00:00:01"]
+  }
+}
+```
+
+### Trigger Values
+
+- `new_ip_request` / `new_ip_reply` — first time this IPv4 address has been observed.
+- `mac_change_request` / `mac_change_reply` — an already-known IPv4 address is now claimed by a different MAC address (potential ARP spoofing or NIC swap).
+- `new_hw_request` / `new_hw_reply` — first time this MAC address has been observed.
+- `all_request` / `all_reply` — emitted when `--request-all` or `--reply-all` is active.
+
+## `--exec` Placeholders & Environment Variables
+
+Placeholders supported in `--exec` templates (shell `${VAR}` expressions are preserved untouched):
+
+| Placeholder | Environment Variable | Value |
+|---|---|---|
+| `{IP}` | `ARPWITCH_IP` | Source IPv4 address |
+| `{HW}` | `ARPWITCH_HW` | Source MAC address (`aa:bb:cc:dd:ee:ff`) |
+| `{DST_IP}` | `ARPWITCH_DST_IP` | Target IPv4 address |
+| `{DST_HW}` | `ARPWITCH_DST_HW` | Target MAC address |
+| `{OP}` | `ARPWITCH_OP` | `request` or `reply` |
+| `{TRIGGER}` | `ARPWITCH_TRIGGER` | Trigger name (e.g. `new_ip_request`, `mac_change_reply`) |
+| `{TS}` | `ARPWITCH_TS` | UTC RFC 3339 timestamp |
+| `{ts}` | `ARPWITCH_TS_SHORT` | Compact UTC timestamp (`20261231Z000000`) |
+| `{IFACE}` | `ARPWITCH_IFACE` | Interface name (if known) |
+| `{VENDOR}` | `ARPWITCH_VENDOR` | OUI vendor name (shell-escaped in template) |
+
+## Migrating from v0.3.x to v1.0.0
+
+Legacy v0.3.x flags are automatically detected and print migration instructions before exiting with code `2`:
+
+| Legacy v0.3.x Flag | v1.0.0 Replacement |
+|---|---|
+| `-req` / `--new-request` | `--request-new` |
+| `-noreq` / `--no-request` | `--request-none` |
+| `-allreq` / `--all-request` | `--request-all` |
+| `-rep` / `--new-reply` | `--reply-new` |
+| `-norep` / `--no-reply` | `--reply-none` |
+| `-allrep` / `--all-reply` | `--reply-all` |
+| `-n` / `--nmap` | `--exec-nmap` |
+| `-u` / `--user` | `--exec-user` |
+| `-i` / `--interval` | *(removed — automatic debounced flushing)* |

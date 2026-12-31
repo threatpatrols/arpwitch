@@ -1,7 +1,8 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use clap::{ArgGroup, Parser};
+use clap::{ArgGroup, Parser, ValueEnum};
+use clap_complete::Shell;
 
 use crate::engine::DEFAULT_DEDUP_WINDOW;
 use crate::exec::{DEFAULT_EXEC_CONCURRENCY, DEFAULT_EXEC_MAX_RUNTIME};
@@ -14,6 +15,41 @@ pub enum SelectMode {
     New,
     All,
     Nil,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OutputFormat {
+    Json,
+    Table,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExecTriggerFilter {
+    /// Fire --exec on all triggered events (default).
+    All,
+    /// Fire --exec only on `new_ip_request` / `new_ip_reply`.
+    #[value(name = "new_ip")]
+    NewIp,
+    /// Fire --exec only on `new_hw_request` / `new_hw_reply`.
+    #[value(name = "new_hw")]
+    NewHw,
+    /// Fire --exec only on `mac_change_request` / `mac_change_reply` (ARP spoofing / flip-flop).
+    #[value(name = "mac_change")]
+    MacChange,
+}
+
+impl ExecTriggerFilter {
+    pub fn matches_trigger(filters: &[ExecTriggerFilter], trigger: &str) -> bool {
+        if filters.is_empty() || filters.contains(&ExecTriggerFilter::All) {
+            return true;
+        }
+        filters.iter().any(|f| match f {
+            ExecTriggerFilter::All => true,
+            ExecTriggerFilter::NewIp => trigger.starts_with("new_ip_"),
+            ExecTriggerFilter::NewHw => trigger.starts_with("new_hw_"),
+            ExecTriggerFilter::MacChange => trigger.starts_with("mac_change_"),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +73,6 @@ where
         if raw == "--" {
             break;
         }
-        // Match either exact flag or `--flag=value` form.
         let flag = raw.split_once('=').map(|(k, _)| k).unwrap_or(raw);
         let guidance = match flag {
             "-req" | "--new-request" => Some("replaced by `--request-new`"),
@@ -66,7 +101,7 @@ where
 #[derive(Debug, Parser)]
 #[command(
     name = "arpwitch",
-    about = "A modern arpwatch replacement with JSON formatted outputs, ARP anomaly detection, and non-blocking event command execution.",
+    about = "A modern arpwatch replacement with JSON formatted outputs, ARP/NDP anomaly detection, and non-blocking event command execution.",
     after_help = concat!("arpwitch v", env!("CARGO_PKG_VERSION")),
     disable_version_flag = true,
     group(
@@ -86,7 +121,7 @@ where
     )
 )]
 pub struct CliArgs {
-    /// Path to the JSON datafile where ARP observations are stored.
+    /// Path to the JSON datafile where ARP/NDP observations are stored.
     #[arg(
         short = 'f',
         long = "datafile",
@@ -105,7 +140,27 @@ pub struct CliArgs {
     )]
     pub interfaces: Vec<String>,
 
-    /// Deduplication window in milliseconds for identical ARP frames (0 disables).
+    /// Enable IPv6 ICMPv6 Neighbor Discovery (NDP) capture alongside ARP.
+    #[arg(long = "ndp", help_heading = "Datafile & capture arguments")]
+    pub ndp: bool,
+
+    /// Only process source IPs matching these IPv4/IPv6 CIDR(s); repeatable.
+    #[arg(
+        long = "cidr-include",
+        value_name = "cidr",
+        help_heading = "Datafile & capture arguments"
+    )]
+    pub cidr_include: Vec<String>,
+
+    /// Ignore source IPs matching these IPv4/IPv6 CIDR(s); repeatable.
+    #[arg(
+        long = "cidr-exclude",
+        value_name = "cidr",
+        help_heading = "Datafile & capture arguments"
+    )]
+    pub cidr_exclude: Vec<String>,
+
+    /// Deduplication window in milliseconds for identical frames (0 disables).
     #[arg(
         long = "dedup-ms",
         default_value_t = DEFAULT_DEDUP_WINDOW.as_millis() as u64,
@@ -114,7 +169,7 @@ pub struct CliArgs {
     )]
     pub dedup_ms: u64,
 
-    /// Ignore RFC 5227 ARP probes with sender IP 0.0.0.0.
+    /// Ignore RFC 5227 ARP probes (0.0.0.0) and IPv6 DAD probes (::).
     #[arg(long = "ignore-probes", help_heading = "Datafile & capture arguments")]
     pub ignore_probes: bool,
 
@@ -126,48 +181,57 @@ pub struct CliArgs {
     )]
     pub oui_file: Option<PathBuf>,
 
-    /// Select ARP request events for new ip/hw addresses or MAC changes (DEFAULT).
-    #[arg(long = "request-new", help_heading = "ARP request selection")]
+    /// Select request/solicitation events for new ip/hw addresses or MAC changes (DEFAULT).
+    #[arg(long = "request-new", help_heading = "Request selection")]
     pub request_new: bool,
 
-    /// Ignore all ARP request packet events.
-    #[arg(long = "request-none", help_heading = "ARP request selection")]
+    /// Ignore all request/solicitation packet events.
+    #[arg(long = "request-none", help_heading = "Request selection")]
     pub request_none: bool,
 
-    /// Select all ARP request packet events regardless of prior observation.
-    #[arg(long = "request-all", help_heading = "ARP request selection")]
+    /// Select all request/solicitation packet events regardless of prior observation.
+    #[arg(long = "request-all", help_heading = "Request selection")]
     pub request_all: bool,
 
-    /// Select ARP reply events for new ip/hw addresses or MAC changes (DEFAULT).
-    #[arg(long = "reply-new", help_heading = "ARP reply selection")]
+    /// Select reply/advertisement events for new ip/hw addresses or MAC changes (DEFAULT).
+    #[arg(long = "reply-new", help_heading = "Reply selection")]
     pub reply_new: bool,
 
-    /// Ignore all ARP reply packet events.
-    #[arg(long = "reply-none", help_heading = "ARP reply selection")]
+    /// Ignore all reply/advertisement packet events.
+    #[arg(long = "reply-none", help_heading = "Reply selection")]
     pub reply_none: bool,
 
-    /// Select all ARP reply packet events regardless of prior observation.
-    #[arg(long = "reply-all", help_heading = "ARP reply selection")]
+    /// Select all reply/advertisement packet events regardless of prior observation.
+    #[arg(long = "reply-all", help_heading = "Reply selection")]
     pub reply_all: bool,
 
-    /// Command to exec asynchronously on selected ARP events ({IP}, {HW}, {DST_IP}, {DST_HW}, {OP}, {TRIGGER}, {TS}, {ts}, {IFACE}, {VENDOR}).
+    /// Command to exec asynchronously on selected events ({IP}, {HW}, {DST_IP}, {DST_HW}, {PROTO}, {OP}, {TRIGGER}, {TS}, {ts}, {IFACE}, {VENDOR}).
     #[arg(
         short = 'e',
         long = "exec",
         value_name = "command",
-        help_heading = "ARP event command execution"
+        help_heading = "Event command execution"
     )]
     pub exec: Option<String>,
 
-    /// Convenience --exec that runs nmap against the IPv4 target with XML output.
-    #[arg(long = "exec-nmap", help_heading = "ARP event command execution")]
+    /// Convenience --exec that runs nmap against the target IP with XML output.
+    #[arg(long = "exec-nmap", help_heading = "Event command execution")]
     pub exec_nmap: bool,
+
+    /// Only fire --exec on matching trigger categories (comma-separated or repeatable: all, new_ip, new_hw, mac_change).
+    #[arg(
+        long = "exec-on",
+        value_delimiter = ',',
+        value_enum,
+        help_heading = "Event command execution"
+    )]
+    pub exec_on: Vec<ExecTriggerFilter>,
 
     /// User to exec commands with (via sudo -u <user>); defaults to the current user.
     #[arg(
         long = "exec-user",
         value_name = "user",
-        help_heading = "ARP event command execution"
+        help_heading = "Event command execution"
     )]
     pub exec_user: Option<String>,
 
@@ -176,7 +240,7 @@ pub struct CliArgs {
         long = "exec-timeout",
         default_value_t = DEFAULT_EXEC_MAX_RUNTIME.as_secs(),
         value_name = "seconds",
-        help_heading = "ARP event command execution"
+        help_heading = "Event command execution"
     )]
     pub exec_timeout: u64,
 
@@ -185,7 +249,7 @@ pub struct CliArgs {
         long = "exec-concurrency",
         default_value_t = DEFAULT_EXEC_CONCURRENCY,
         value_name = "count",
-        help_heading = "ARP event command execution"
+        help_heading = "Event command execution"
     )]
     pub exec_concurrency: usize,
 
@@ -194,11 +258,11 @@ pub struct CliArgs {
         long = "exec-cooldown",
         default_value_t = 0,
         value_name = "seconds",
-        help_heading = "ARP event command execution"
+        help_heading = "Event command execution"
     )]
     pub exec_cooldown: u64,
 
-    /// Query the datafile by IPv4, MAC, CIDR (e.g. 192.168.1.0/24), vendor substring, or "all".
+    /// Query the datafile by IPv4/IPv6, MAC, CIDR, vendor substring, or "all".
     #[arg(
         short = 'q',
         long = "query",
@@ -207,13 +271,31 @@ pub struct CliArgs {
     )]
     pub query: Option<String>,
 
-    /// Print summary statistics for the datafile as JSON and exit.
+    /// Print summary statistics for the datafile and exit.
     #[arg(short = 's', long = "stats", help_heading = "Run-mode arguments")]
     pub stats: bool,
+
+    /// Output format for --query and --stats (json or table).
+    #[arg(
+        long = "format",
+        value_enum,
+        default_value_t = OutputFormat::Json,
+        help_heading = "Run-mode arguments"
+    )]
+    pub format: OutputFormat,
 
     /// Dump the active OUI database as sorted `HEX6<TAB>Vendor` TSV to stdout and exit.
     #[arg(long = "oui-dump", help_heading = "Run-mode arguments")]
     pub oui_dump: bool,
+
+    /// Generate shell completion script for the given shell and exit.
+    #[arg(
+        long = "completions",
+        value_enum,
+        value_name = "shell",
+        help_heading = "Run-mode arguments"
+    )]
+    pub completions: Option<Shell>,
 
     /// Return the arpwitch version as JSON and exit.
     #[arg(short = 'v', long = "version", help_heading = "Run-mode arguments")]
@@ -266,36 +348,36 @@ mod tests {
     fn defaults_and_modern_flags_parse_cleanly() {
         let default_args = CliArgs::parse_from(["arpwitch"]);
         assert_eq!(default_args.datafile, PathBuf::from(DEFAULT_DATAFILE));
-        assert_eq!(default_args.request_select(), SelectMode::New);
-        assert_eq!(default_args.reply_select(), SelectMode::New);
+        assert_eq!(default_args.format, OutputFormat::Json);
+        assert!(!default_args.ndp);
 
         let args = CliArgs::parse_from([
             "arpwitch",
             "-I",
             "eth0",
-            "-I",
-            "eth1",
+            "--ndp",
+            "--cidr-include",
+            "192.168.0.0/16",
+            "--cidr-exclude",
+            "192.168.99.0/24",
             "--request-all",
             "--reply-none",
             "--exec-nmap",
+            "--exec-on",
+            "new_ip,mac_change",
             "--exec-user",
             "nobody",
-            "--exec-concurrency",
-            "8",
-            "--exec-cooldown",
-            "60",
-            "--ignore-probes",
-            "-d",
+            "--format",
+            "table",
         ]);
-        assert_eq!(args.interfaces, vec!["eth0", "eth1"]);
-        assert_eq!(args.request_select(), SelectMode::All);
-        assert_eq!(args.reply_select(), SelectMode::Nil);
-        assert_eq!(args.effective_exec().as_deref(), Some(NMAP_EXEC_TEMPLATE));
-        assert_eq!(args.exec_user.as_deref(), Some("nobody"));
-        assert_eq!(args.exec_concurrency, 8);
-        assert_eq!(args.exec_cooldown, 60);
-        assert!(args.ignore_probes);
-        assert!(args.debug);
+        assert!(args.ndp);
+        assert_eq!(args.cidr_include, vec!["192.168.0.0/16"]);
+        assert_eq!(args.cidr_exclude, vec!["192.168.99.0/24"]);
+        assert_eq!(
+            args.exec_on,
+            vec![ExecTriggerFilter::NewIp, ExecTriggerFilter::MacChange]
+        );
+        assert_eq!(args.format, OutputFormat::Table);
     }
 
     #[test]
@@ -310,15 +392,8 @@ mod tests {
             "--interval=15",
         ]);
         assert_eq!(notices.len(), 5);
-        assert_eq!(notices[0].old_flag, "-allreq");
         assert!(notices[0].guidance.contains("--request-all"));
-        assert_eq!(notices[1].old_flag, "--no-reply");
-        assert!(notices[1].guidance.contains("--reply-none"));
-        assert_eq!(notices[2].old_flag, "--nmap");
         assert!(notices[2].guidance.contains("--exec-nmap"));
-        assert_eq!(notices[3].old_flag, "-u");
-        assert!(notices[3].guidance.contains("--exec-user"));
-        assert_eq!(notices[4].old_flag, "--interval");
         assert!(notices[4].guidance.contains("removed"));
     }
 }

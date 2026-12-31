@@ -16,29 +16,37 @@ pub enum NextPacket {
     Eof,
 }
 
-/// Continuous, event-driven ARP packet source (replaces Scapy's blocking batch model).
+/// Continuous, event-driven ARP/NDP packet source.
 pub trait PacketSource {
     fn next_packet(&mut self, timeout: Duration, stop: &AtomicBool) -> Result<NextPacket>;
 }
 
-/// Open the native platform ARP sniffer (`AF_PACKET` on Linux, `/dev/bpf*` on macOS).
+/// Open the native platform sniffer (`AF_PACKET` on Linux, `/dev/bpf*` on macOS).
 /// When `interfaces` is empty, listens on all active network interfaces.
-pub fn open_native_sniffer(interfaces: &[String]) -> Result<Box<dyn PacketSource>> {
+/// When `enable_ndp` is true, also captures IPv6 ICMPv6 Neighbor Discovery (NS/NA).
+pub fn open_native_sniffer(
+    interfaces: &[String],
+    enable_ndp: bool,
+) -> Result<Box<dyn PacketSource>> {
     #[cfg(target_os = "linux")]
     {
-        Ok(Box::new(linux::LinuxArpSniffer::open(interfaces)?))
+        Ok(Box::new(linux::LinuxArpSniffer::open(
+            interfaces, enable_ndp,
+        )?))
     }
 
     #[cfg(target_os = "macos")]
     {
-        Ok(Box::new(macos::MacOsArpSniffer::open(interfaces)?))
+        Ok(Box::new(macos::MacOsArpSniffer::open(
+            interfaces, enable_ndp,
+        )?))
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
-        let _ = interfaces;
+        let _ = (interfaces, enable_ndp);
         Err(crate::error::ArpWitchError::Other(
-            "ARP sniffing is only supported on Linux and macOS".to_string(),
+            "ARP/NDP sniffing is only supported on Linux and macOS".to_string(),
         ))
     }
 }

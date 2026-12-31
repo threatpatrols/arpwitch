@@ -1,5 +1,8 @@
 /target
-Cargo.lock
+/arpwitch
+/dist
+/docs/site
+/docs/.cache
 *.dat
 *.xml
 .DS_Store

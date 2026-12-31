@@ -4,10 +4,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
-use arpwitch::cli::{detect_legacy_flags, CliArgs};
-use arpwitch::datafile::{SessionData, VERSION};
+use arpwitch::cidr::CidrFilter;
+use arpwitch::cli::{detect_legacy_flags, CliArgs, OutputFormat};
+use arpwitch::datafile::{format_query_table, SessionData, VERSION};
 use arpwitch::engine::{run_sniffer, SniffConfig};
 use arpwitch::error::ArpWitchError;
 use arpwitch::exec::validate_exec_template;
@@ -15,6 +16,21 @@ use arpwitch::logger::{self, LogLevel};
 use arpwitch::oui::OuiDatabase;
 use arpwitch::sniffer::open_native_sniffer;
 use arpwitch::witch::WITCH_ART;
+
+static SIGHUP_RECEIVED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_sighup(_sig: libc::c_int) {
+    SIGHUP_RECEIVED.store(true, Ordering::SeqCst);
+}
+
+fn install_sighup_handler() {
+    unsafe {
+        libc::signal(
+            libc::SIGHUP,
+            handle_sighup as *const () as usize as libc::sighandler_t,
+        );
+    }
+}
 
 fn main() -> ExitCode {
     let raw_args: Vec<_> = std::env::args_os().collect();
@@ -49,6 +65,13 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if let Some(shell) = args.completions {
+        let mut cmd = CliArgs::command();
+        let name = cmd.get_name().to_string();
+        clap_complete::generate(shell, &mut cmd, name, &mut io::stdout());
+        return ExitCode::SUCCESS;
+    }
+
     if args.oui_dump {
         let oui = match OuiDatabase::load(args.oui_file.as_deref()) {
             Ok(db) => db,
@@ -70,8 +93,14 @@ fn main() -> ExitCode {
     if args.stats {
         return match SessionData::read(&args.datafile) {
             Ok(data) => {
-                let out = serde_json::to_string_pretty(&data.stats()).expect("json serialize");
-                println!("{out}");
+                let stats = data.stats();
+                match args.format {
+                    OutputFormat::Json => {
+                        let out = serde_json::to_string_pretty(&stats).expect("json serialize");
+                        println!("{out}");
+                    }
+                    OutputFormat::Table => println!("{}", stats.format_table()),
+                }
                 ExitCode::SUCCESS
             }
             Err(err) => {
@@ -85,8 +114,13 @@ fn main() -> ExitCode {
         return match SessionData::read(&args.datafile) {
             Ok(data) => {
                 let result = data.query(query);
-                let out = serde_json::to_string_pretty(&result).expect("json serialize");
-                println!("{out}");
+                match args.format {
+                    OutputFormat::Json => {
+                        let out = serde_json::to_string_pretty(&result).expect("json serialize");
+                        println!("{out}");
+                    }
+                    OutputFormat::Table => println!("{}", format_query_table(&result)),
+                }
                 ExitCode::SUCCESS
             }
             Err(err) => {
@@ -96,6 +130,14 @@ fn main() -> ExitCode {
         };
     }
 
+    let cidr_filter = match CidrFilter::from_strings(&args.cidr_include, &args.cidr_exclude) {
+        Ok(f) => f,
+        Err(err) => {
+            logger::critical(err.to_string());
+            return ExitCode::from(2);
+        }
+    };
+
     let exec_template = args.effective_exec();
     if let Some(template) = &exec_template {
         if let Err(err) = validate_exec_template(template) {
@@ -104,7 +146,7 @@ fn main() -> ExitCode {
         }
     }
 
-    let oui = match OuiDatabase::load(args.oui_file.as_deref()) {
+    let mut oui = match OuiDatabase::load(args.oui_file.as_deref()) {
         Ok(db) => db,
         Err(err) => {
             eprintln!("\narpwitch v{VERSION}\nERROR: failed to load OUI database: {err}\n");
@@ -120,8 +162,9 @@ fn main() -> ExitCode {
             stop_flag.store(true, Ordering::SeqCst);
         });
     }
+    install_sighup_handler();
 
-    let mut sniffer = match open_native_sniffer(&args.interfaces) {
+    let mut sniffer = match open_native_sniffer(&args.interfaces, args.ndp) {
         Ok(s) => s,
         Err(ArpWitchError::PermissionDenied(msg)) => {
             logger::critical(msg);
@@ -136,13 +179,16 @@ fn main() -> ExitCode {
     let config = SniffConfig {
         request_select: args.request_select(),
         reply_select: args.reply_select(),
+        cidr_filter,
         exec_template,
+        exec_on: args.exec_on.clone(),
         exec_user: args.exec_user.clone(),
         exec_timeout: Duration::from_secs(args.exec_timeout),
         exec_concurrency: args.exec_concurrency,
         exec_cooldown: Duration::from_secs(args.exec_cooldown),
         dedup_window: Duration::from_millis(args.dedup_ms),
         ignore_probes: args.ignore_probes,
+        oui_file: args.oui_file.clone(),
     };
 
     let mut stdout = io::stdout();
@@ -150,8 +196,9 @@ fn main() -> ExitCode {
         &args.datafile,
         &config,
         sniffer.as_mut(),
-        &oui,
+        &mut oui,
         &stop,
+        &SIGHUP_RECEIVED,
         &mut stdout,
     ) {
         Ok(()) => ExitCode::SUCCESS,

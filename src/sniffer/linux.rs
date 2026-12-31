@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{ArpWitchError, Result};
-use crate::packet::{parse_ethernet_arp, ArpPacket, ETH_P_ARP};
+use crate::packet::{parse_ethernet_frame, ArpPacket, ETH_P_ARP, ETH_P_IPV6};
 use crate::sniffer::{NextPacket, PacketSource};
 
 struct LinuxSocket {
@@ -25,23 +25,33 @@ impl Drop for LinuxSocket {
 
 pub struct LinuxArpSniffer {
     sockets: Vec<LinuxSocket>,
+    enable_ndp: bool,
     pending: VecDeque<ArpPacket>,
     ifname_cache: HashMap<u32, String>,
 }
 
 impl LinuxArpSniffer {
-    pub fn open(interfaces: &[String]) -> Result<Self> {
+    pub fn open(interfaces: &[String], enable_ndp: bool) -> Result<Self> {
         let mut sockets = Vec::new();
-        if interfaces.is_empty() {
-            sockets.push(open_af_packet_socket(None)?);
+        let protocols: &[u16] = if enable_ndp {
+            &[ETH_P_ARP, ETH_P_IPV6]
         } else {
-            for iface in interfaces {
-                sockets.push(open_af_packet_socket(Some(iface))?);
+            &[ETH_P_ARP]
+        };
+
+        for &proto in protocols {
+            if interfaces.is_empty() {
+                sockets.push(open_af_packet_socket(None, proto)?);
+            } else {
+                for iface in interfaces {
+                    sockets.push(open_af_packet_socket(Some(iface), proto)?);
+                }
             }
         }
 
         Ok(Self {
             sockets,
+            enable_ndp,
             pending: VecDeque::new(),
             ifname_cache: HashMap::new(),
         })
@@ -68,8 +78,8 @@ impl LinuxArpSniffer {
     }
 }
 
-fn open_af_packet_socket(interface: Option<&str>) -> Result<LinuxSocket> {
-    let protocol = (ETH_P_ARP as libc::c_ushort).to_be() as libc::c_int;
+fn open_af_packet_socket(interface: Option<&str>, ethertype: u16) -> Result<LinuxSocket> {
+    let protocol = (ethertype as libc::c_ushort).to_be() as libc::c_int;
     let fd = unsafe { libc::socket(libc::AF_PACKET, libc::SOCK_RAW, protocol) };
     if fd < 0 {
         let err = io::Error::last_os_error();
@@ -100,7 +110,7 @@ fn open_af_packet_socket(interface: Option<&str>) -> Result<LinuxSocket> {
 
         let mut sll: libc::sockaddr_ll = unsafe { mem::zeroed() };
         sll.sll_family = libc::AF_PACKET as libc::c_ushort;
-        sll.sll_protocol = (ETH_P_ARP as libc::c_ushort).to_be();
+        sll.sll_protocol = (ethertype as libc::c_ushort).to_be();
         sll.sll_ifindex = ifindex as libc::c_int;
 
         let rc = unsafe {
@@ -142,10 +152,8 @@ impl PacketSource for LinuxArpSniffer {
             if now >= deadline {
                 return Ok(NextPacket::Timeout);
             }
-            let wait_ms = deadline
-                .saturating_duration_since(now)
-                .as_millis()
-                .min(200) as libc::c_int;
+            let wait_ms =
+                deadline.saturating_duration_since(now).as_millis().min(200) as libc::c_int;
 
             let mut pollfds: Vec<libc::pollfd> = self
                 .sockets
@@ -157,13 +165,8 @@ impl PacketSource for LinuxArpSniffer {
                 })
                 .collect();
 
-            let ready = unsafe {
-                libc::poll(
-                    pollfds.as_mut_ptr(),
-                    pollfds.len() as libc::nfds_t,
-                    wait_ms,
-                )
-            };
+            let ready =
+                unsafe { libc::poll(pollfds.as_mut_ptr(), pollfds.len() as libc::nfds_t, wait_ms) };
             if ready < 0 {
                 let err = io::Error::last_os_error();
                 if err.kind() == io::ErrorKind::Interrupted {
@@ -211,7 +214,9 @@ impl PacketSource for LinuxArpSniffer {
                     let iface = bound_iface
                         .clone()
                         .or_else(|| self.resolve_ifname(sll.sll_ifindex as u32));
-                    if let Some(pkt) = parse_ethernet_arp(&buf[..n as usize], iface) {
+                    if let Some(pkt) =
+                        parse_ethernet_frame(&buf[..n as usize], iface, self.enable_ndp)
+                    {
                         self.pending.push_back(pkt);
                     }
                 }

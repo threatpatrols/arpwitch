@@ -1,3 +1,4 @@
+pub mod cidr;
 pub mod cli;
 pub mod datafile;
 pub mod engine;

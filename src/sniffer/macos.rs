@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{ArpWitchError, Result};
-use crate::packet::{parse_ethernet_arp, ArpPacket};
+use crate::packet::{parse_ethernet_frame, ArpPacket};
 use crate::sniffer::{NextPacket, PacketSource};
 
 // macOS <net/bpf.h> ioctl numbers (LP64 Darwin)
@@ -72,11 +72,12 @@ impl Drop for BpfHandle {
 
 pub struct MacOsArpSniffer {
     handles: Vec<BpfHandle>,
+    enable_ndp: bool,
     pending: VecDeque<ArpPacket>,
 }
 
 impl MacOsArpSniffer {
-    pub fn open(interfaces: &[String]) -> Result<Self> {
+    pub fn open(interfaces: &[String], enable_ndp: bool) -> Result<Self> {
         let explicit = !interfaces.is_empty();
         let target_ifaces = if explicit {
             interfaces.to_vec()
@@ -92,7 +93,7 @@ impl MacOsArpSniffer {
 
         let mut handles = Vec::new();
         for iface in &target_ifaces {
-            match open_bpf_for_interface(iface) {
+            match open_bpf_for_interface(iface, enable_ndp) {
                 Ok(handle) => handles.push(handle),
                 Err(ArpWitchError::PermissionDenied(msg)) => {
                     return Err(ArpWitchError::PermissionDenied(msg));
@@ -101,9 +102,7 @@ impl MacOsArpSniffer {
                     if explicit {
                         return Err(err);
                     }
-                    crate::logger::debug(format!(
-                        "skipping interface {iface} on macOS BPF: {err}"
-                    ));
+                    crate::logger::debug(format!("skipping interface {iface} on macOS BPF: {err}"));
                 }
             }
         }
@@ -116,6 +115,7 @@ impl MacOsArpSniffer {
 
         Ok(Self {
             handles,
+            enable_ndp,
             pending: VecDeque::new(),
         })
     }
@@ -183,7 +183,7 @@ fn open_bpf_device() -> Result<RawFd> {
     }
 }
 
-fn open_bpf_for_interface(iface: &str) -> Result<BpfHandle> {
+fn open_bpf_for_interface(iface: &str, enable_ndp: bool) -> Result<BpfHandle> {
     let fd = open_bpf_device()?;
 
     let mut ifr: IfReq = unsafe { mem::zeroed() };
@@ -210,14 +210,81 @@ fn open_bpf_for_interface(iface: &str) -> Result<BpfHandle> {
     let _ = unsafe { libc::ioctl(fd, BIOCIMMEDIATE, &enable) };
     let _ = unsafe { libc::ioctl(fd, BIOCSSEESENT, &enable) };
 
-    // Classic BPF filter: accept EtherType 0x0806 (ARP) or 0x8100 (802.1Q VLAN).
-    let mut insns = [
-        BpfInsn { code: 0x28, jt: 0, jf: 0, k: 12 },
-        BpfInsn { code: 0x15, jt: 1, jf: 0, k: 0x0806 },
-        BpfInsn { code: 0x15, jt: 0, jf: 1, k: 0x8100 },
-        BpfInsn { code: 0x06, jt: 0, jf: 0, k: 0x0004_0000 },
-        BpfInsn { code: 0x06, jt: 0, jf: 0, k: 0 },
-    ];
+    // Classic BPF filter: accept EtherType 0x0806 (ARP), 0x8100 (VLAN), and optionally 0x86DD (IPv6).
+    let mut insns: Vec<BpfInsn> = if enable_ndp {
+        vec![
+            BpfInsn {
+                code: 0x28,
+                jt: 0,
+                jf: 0,
+                k: 12,
+            },
+            BpfInsn {
+                code: 0x15,
+                jt: 2,
+                jf: 0,
+                k: 0x0806,
+            },
+            BpfInsn {
+                code: 0x15,
+                jt: 1,
+                jf: 0,
+                k: 0x86DD,
+            },
+            BpfInsn {
+                code: 0x15,
+                jt: 0,
+                jf: 1,
+                k: 0x8100,
+            },
+            BpfInsn {
+                code: 0x06,
+                jt: 0,
+                jf: 0,
+                k: 0x0004_0000,
+            },
+            BpfInsn {
+                code: 0x06,
+                jt: 0,
+                jf: 0,
+                k: 0,
+            },
+        ]
+    } else {
+        vec![
+            BpfInsn {
+                code: 0x28,
+                jt: 0,
+                jf: 0,
+                k: 12,
+            },
+            BpfInsn {
+                code: 0x15,
+                jt: 1,
+                jf: 0,
+                k: 0x0806,
+            },
+            BpfInsn {
+                code: 0x15,
+                jt: 0,
+                jf: 1,
+                k: 0x8100,
+            },
+            BpfInsn {
+                code: 0x06,
+                jt: 0,
+                jf: 0,
+                k: 0x0004_0000,
+            },
+            BpfInsn {
+                code: 0x06,
+                jt: 0,
+                jf: 0,
+                k: 0,
+            },
+        ]
+    };
+
     let prog = BpfProgram {
         bf_len: insns.len() as u32,
         bf_insns: insns.as_mut_ptr(),
@@ -253,10 +320,8 @@ impl PacketSource for MacOsArpSniffer {
             if now >= deadline {
                 return Ok(NextPacket::Timeout);
             }
-            let wait_ms = deadline
-                .saturating_duration_since(now)
-                .as_millis()
-                .min(200) as libc::c_int;
+            let wait_ms =
+                deadline.saturating_duration_since(now).as_millis().min(200) as libc::c_int;
 
             let mut pollfds: Vec<libc::pollfd> = self
                 .handles
@@ -268,13 +333,8 @@ impl PacketSource for MacOsArpSniffer {
                 })
                 .collect();
 
-            let ready = unsafe {
-                libc::poll(
-                    pollfds.as_mut_ptr(),
-                    pollfds.len() as libc::nfds_t,
-                    wait_ms,
-                )
-            };
+            let ready =
+                unsafe { libc::poll(pollfds.as_mut_ptr(), pollfds.len() as libc::nfds_t, wait_ms) };
             if ready < 0 {
                 let err = io::Error::last_os_error();
                 if err.kind() == io::ErrorKind::Interrupted {
@@ -314,7 +374,9 @@ impl PacketSource for MacOsArpSniffer {
                         break;
                     }
                     let frame = &handle.buf[offset + hdr_len..offset + hdr_len + cap_len];
-                    if let Some(pkt) = parse_ethernet_arp(frame, Some(handle.iface.clone())) {
+                    if let Some(pkt) =
+                        parse_ethernet_frame(frame, Some(handle.iface.clone()), self.enable_ndp)
+                    {
                         self.pending.push_back(pkt);
                     }
                     offset += bpf_wordalign(hdr_len + cap_len);

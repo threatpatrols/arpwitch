@@ -17,6 +17,7 @@ const EXEC_QUEUE_CAPACITY: usize = 64;
 
 #[derive(Debug, Clone)]
 pub struct ExecContext {
+    pub protocol: String,
     pub ip: String,
     pub hw: String,
     pub dst_ip: String,
@@ -31,6 +32,7 @@ pub struct ExecContext {
 /// Validate a command template up front at startup so invalid `{KEY}` placeholders fail fast.
 pub fn validate_exec_template(template: &str) -> Result<()> {
     let dummy = ExecContext {
+        protocol: "arp".to_string(),
         ip: "127.0.0.1".to_string(),
         hw: "00:00:00:00:00:00".to_string(),
         dst_ip: "127.0.0.1".to_string(),
@@ -58,8 +60,8 @@ fn shell_escape(s: &str) -> String {
     out
 }
 
-/// Expand `{IP}`, `{HW}`, `{TS}`, `{ts}`, `{OP}`, `{TRIGGER}`, `{DST_IP}`, `{DST_HW}`,
-/// `{IFACE}`, and `{VENDOR}` placeholders.
+/// Expand `{IP}`, `{HW}`, `{DST_IP}`, `{DST_HW}`, `{PROTO}`, `{OP}`, `{TRIGGER}`, `{TS}`,
+/// `{ts}`, `{IFACE}`, and `{VENDOR}` placeholders while leaving shell `${VAR}` untouched.
 pub fn render_exec_command(template: &str, ctx: &ExecContext) -> Result<String> {
     let ts_short = short_timestamp(&ctx.ts_utc);
     let mut out = String::with_capacity(template.len() + 48);
@@ -67,7 +69,6 @@ pub fn render_exec_command(template: &str, ctx: &ExecContext) -> Result<String> 
     let mut i = 0;
 
     while i < bytes.len() {
-        // Pass through shell variable expansions `${...}` untouched.
         if bytes[i] == b'$' && i + 1 < bytes.len() && bytes[i + 1] == b'{' {
             if let Some(rel_end) = template[i + 2..].find('}') {
                 out.push_str(&template[i..i + 2 + rel_end + 1]);
@@ -83,6 +84,7 @@ pub fn render_exec_command(template: &str, ctx: &ExecContext) -> Result<String> 
                     "HW" => out.push_str(&ctx.hw),
                     "DST_IP" => out.push_str(&ctx.dst_ip),
                     "DST_HW" => out.push_str(&ctx.dst_hw),
+                    "PROTO" => out.push_str(&ctx.protocol),
                     "OP" => out.push_str(&ctx.op),
                     "TRIGGER" => out.push_str(&ctx.trigger),
                     "TS" => out.push_str(&ctx.ts_utc),
@@ -172,8 +174,6 @@ impl ExecPool {
         })
     }
 
-    /// Enqueue a command without blocking the sniffer loop. Respects per-host cooldown and
-    /// drops with a warning if the bounded queue is full.
     pub fn submit(&mut self, ctx: ExecContext) -> Result<bool> {
         if !self.cooldown.is_zero() {
             let key = format!("{}:{}", ctx.ip, ctx.hw);
@@ -210,7 +210,6 @@ impl ExecPool {
         }
     }
 
-    /// Stop accepting new jobs, optionally cancel in-flight jobs, and join all worker threads.
     pub fn shutdown(mut self, cancel_running: bool) {
         if cancel_running {
             self.cancel.store(true, Ordering::SeqCst);
@@ -222,12 +221,7 @@ impl ExecPool {
     }
 }
 
-fn run_single_job(
-    job: &ExecJob,
-    as_user: Option<&str>,
-    timeout: Duration,
-    cancel: &AtomicBool,
-) {
+fn run_single_job(job: &ExecJob, as_user: Option<&str>, timeout: Duration, cancel: &AtomicBool) {
     let full_cmd = match as_user {
         Some(user) => format!("sudo -u {user} {}", job.command_line),
         None => job.command_line.clone(),
@@ -245,6 +239,7 @@ fn run_single_job(
         } else {
             Stdio::null()
         })
+        .env("ARPWITCH_PROTOCOL", &job.ctx.protocol)
         .env("ARPWITCH_IP", &job.ctx.ip)
         .env("ARPWITCH_HW", &job.ctx.hw)
         .env("ARPWITCH_DST_IP", &job.ctx.dst_ip)
@@ -253,13 +248,9 @@ fn run_single_job(
         .env("ARPWITCH_TRIGGER", &job.ctx.trigger)
         .env("ARPWITCH_TS", &job.ctx.ts_utc)
         .env("ARPWITCH_TS_SHORT", short_timestamp(&job.ctx.ts_utc))
-        .env(
-            "ARPWITCH_VENDOR",
-            job.ctx.vendor.as_deref().unwrap_or(""),
-        )
+        .env("ARPWITCH_VENDOR", job.ctx.vendor.as_deref().unwrap_or(""))
         .env("ARPWITCH_IFACE", job.ctx.iface.as_deref().unwrap_or(""));
 
-    // Place child in its own process group so timeouts cleanly kill the entire subtree.
     unsafe {
         cmd.pre_exec(|| {
             if libc::setpgid(0, 0) != 0 {
@@ -341,6 +332,7 @@ mod tests {
 
     fn sample_ctx() -> ExecContext {
         ExecContext {
+            protocol: "arp".to_string(),
             ip: "192.168.1.10".to_string(),
             hw: "aa:bb:cc:dd:ee:ff".to_string(),
             dst_ip: "192.168.1.1".to_string(),
@@ -356,13 +348,13 @@ mod tests {
     #[test]
     fn renders_all_placeholders_and_escapes_vendor() {
         let cmd = render_exec_command(
-            "echo {IP} {HW} {OP} {TRIGGER} {IFACE} {ts} {VENDOR}",
+            "echo ${HOME} {PROTO} {IP} {HW} {OP} {TRIGGER} {IFACE} {ts} {VENDOR}",
             &sample_ctx(),
         )
         .unwrap();
         assert_eq!(
             cmd,
-            "echo 192.168.1.10 aa:bb:cc:dd:ee:ff request new_ip_request eth0 20261230Z150000 'O'\\''Reilly Net, Inc.'"
+            "echo ${HOME} arp 192.168.1.10 aa:bb:cc:dd:ee:ff request new_ip_request eth0 20261230Z150000 'O'\\''Reilly Net, Inc.'"
         );
 
         let err = validate_exec_template("echo {UNKNOWN}");
@@ -382,7 +374,6 @@ mod tests {
 
         let start = Instant::now();
         assert!(pool.submit(sample_ctx()).unwrap());
-        // Second submit for same host within cooldown is suppressed
         assert!(!pool.submit(sample_ctx()).unwrap());
         pool.shutdown(false);
         assert!(start.elapsed() < Duration::from_secs(2));
