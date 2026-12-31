@@ -1,0 +1,30 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in arpwitch
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: arpwitch version & OS
+      placeholder: "e.g. arpwitch 1.0.0 on Ubuntu 24.04 x86_64 or macOS 15 arm64"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command / Python snippet and reproduction steps
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Command output (--debug)
+      render: shell

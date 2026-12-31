@@ -1,0 +1,16 @@
+name: Feature Request
+description: Propose a new feature, CLI option, or Python API enhancement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to monitor, detect, or automate?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed CLI flags, event schema, or Python API
+      render: shell
