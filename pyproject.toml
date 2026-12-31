@@ -10,8 +10,7 @@ readme = "README.md"
 license = { text = "BSD-2-Clause" }
 requires-python = ">=3.9"
 authors = [
-    { name = "Nicholas de Jong", email = "contact@nicholasdejong.com" },
-    { name = "Threat Patrols Pty Ltd" },
+    { name = "Threat Patrols Pty Ltd", email = "contact@threatpatrols.com" },
 ]
 keywords = ["arpwitch", "arpwatch", "arp", "ndp", "oui", "network", "security"]
 classifiers = [
