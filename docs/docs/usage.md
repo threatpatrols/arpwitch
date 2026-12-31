@@ -4,25 +4,25 @@
 
 | Flag | Default | Description |
 |---|---|---|
-| `-f, --datafile <path>` | `arpwitch.dat` | Path to the JSON datafile where ARP observations are stored. |
+| `-f, --datafile <path>` | `arpwitch.dat` | Path to the JSON datafile where ARP/NDP observations are stored. |
 | `-I, --interface <iface>` | *(all active)* | Network interface(s) to sniff on (repeatable). |
 | `--ndp` | `false` | Also capture IPv6 ICMPv6 Neighbor Discovery (NS/NA) alongside ARP. |
 | `--cidr-include <cidr>` | *(all)* | Only process source IPs matching these IPv4/IPv6 CIDR(s) (repeatable). |
 | `--cidr-exclude <cidr>` | *(none)* | Ignore source IPs matching these IPv4/IPv6 CIDR(s) (repeatable). |
-| `--dedup-ms <ms>` | `250` | Deduplication window in milliseconds for identical ARP frames (`0` disables). |
+| `--dedup-ms <ms>` | `250` | Deduplication window in milliseconds for identical frames (`0` disables). |
 | `--ignore-probes` | `false` | Ignore RFC 5227 ARP probes (`0.0.0.0`) and IPv6 DAD probes (`::`). |
 | `--oui-file <path>` | *(built-in)* | External IEEE OUI file (`oui.csv`, `oui.txt`, or TSV) **replacing** the built-in OUI database. |
-| `--request-new` | *(default)* | Select ARP request events for new IP/HW addresses or MAC changes. |
-| `--request-none` | - | Ignore all ARP request events. |
-| `--request-all` | - | Select all ARP request events. |
-| `--reply-new` | *(default)* | Select ARP reply events for new IP/HW addresses or MAC changes. |
-| `--reply-none` | - | Ignore all ARP reply events. |
-| `--reply-all` | - | Select all ARP reply events. |
+| `--request-new` | *(default)* | Select ARP/NDP request/solicitation events for new IP/HW addresses or MAC changes. |
+| `--request-none` | - | Ignore all ARP/NDP request/solicitation events. |
+| `--request-all` | - | Select all ARP/NDP request/solicitation events. |
+| `--reply-new` | *(default)* | Select ARP/NDP reply/advertisement events for new IP/HW addresses or MAC changes. |
+| `--reply-none` | - | Ignore all ARP/NDP reply/advertisement events. |
+| `--reply-all` | - | Select all ARP/NDP reply/advertisement events. |
 | `-e, --exec <cmd>` | - | Command to run asynchronously in the background worker pool on selected events. |
 | `--exec-nmap` | - | Built-in `--exec` preset running `nmap -n -T4 -Pn -oX arpwitch-nmap-{IP}-{ts}.xml {IP}`. |
 | `--exec-on <triggers>` | `all` | Fire `--exec` only on matching trigger categories (`all`, `new_ip`, `new_hw`, `mac_change`; comma-separated or repeatable). |
 | `--exec-user <user>` | *(current)* | Run `--exec` commands via `sudo -u <user>`. |
-| `--exec-timeout <secs>` | `30` | Max runtime per `--exec` subprocess before `SIGTERM`→`SIGKILL` on its process group. |
+| `--exec-timeout <secs>` | `30` | Max runtime per `--exec` subprocess before `SIGTERM`->`SIGKILL` on its process group. |
 | `--exec-concurrency <n>` | `4` | Max concurrent background `--exec` workers. |
 | `--exec-cooldown <secs>` | `0` | Per-host (`IP:HW`) cooldown in seconds between `--exec` runs. |
 | `-q, --query <query>` | - | Query datafile by exact IPv4/IPv6, MAC, CIDR (`192.168.1.0/24`, `fe80::/10`), vendor substring, or `all`. |
@@ -55,7 +55,7 @@ Each triggered ARP/NDP event is written as a single compact JSON line to `stdout
 }
 ```
 
-Optional fields omitted when not applicable: `iface`, `vlan` (802.1Q VLAN ID), `gratuitous` (`true` only), `probe` (`true` only), and `mac_change`.
+Optional fields omitted when not applicable: `hw.vendor`, `iface`, `vlan` (802.1Q VLAN ID), `gratuitous` (`true` only), `probe` (`true` only), and `mac_change`.
 
 ### Trigger Values
 
@@ -80,7 +80,19 @@ Placeholders supported in `--exec` templates (shell `${VAR}` expressions are pre
 | `{TS}` | `ARPWITCH_TS` | UTC RFC 3339 timestamp |
 | `{ts}` | `ARPWITCH_TS_SHORT` | Compact UTC timestamp (`20261231Z000000`) |
 | `{IFACE}` | `ARPWITCH_IFACE` | Interface name (if known) |
-| `{VENDOR}` | `ARPWITCH_VENDOR` | OUI vendor name (shell-escaped in template) |
+| `{VENDOR}` | `ARPWITCH_VENDOR` | OUI vendor name (shell-escaped; `{VENDOR}` substitutes `'unknown'` when unknown, while `ARPWITCH_VENDOR` is `""`) |
+
+## Signals & Exit Codes
+
+- **`SIGHUP`**: Immediately flushes the datafile to disk and reloads `--oui-file` if configured.
+- **`SIGINT` / `SIGTERM`**: Gracefully stops capture, drains pending writes, and flushes the datafile before exiting.
+
+| Exit Code | Meaning |
+|---|---|
+| `0` | Normal exit (or graceful `SIGINT`/`SIGTERM` shutdown) |
+| `1` | Packet-capture permission error (`CAP_NET_RAW` / `/dev/bpf*`) or invalid `--exec` template |
+| `2` | CLI usage error, legacy v0.3.x flag detected, or invalid CIDR filter |
+| `9` | Datafile or runtime I/O error |
 
 ## Migrating from v0.3.x to v1.0.0
 

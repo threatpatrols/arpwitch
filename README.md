@@ -53,7 +53,7 @@ arpwitch --oui-dump > custom-oui.tsv
 sudo arpwitch --oui-file custom-oui.tsv
 ```
 
-Query a saved datafile by IPv4, MAC, CIDR block, vendor, or view summary stats:
+Query a saved datafile by IPv4/IPv6, MAC, CIDR block, vendor, or view summary stats:
 ```shell
 arpwitch -q 192.168.1.0/24
 arpwitch -f /tmp/arpwitch.dat -q tp-link --format table
@@ -84,7 +84,7 @@ Sniffing ARP packets requires packet-capture privileges:
 - **macOS:** run with `sudo` (or ensure your user has read access to `/dev/bpf*`).
 
 ## Migrating from v0.3.x (Legacy Python) to v1.0.0 (Rust)
-Starting with **`v1.0.0`**, `arpwitch` was rewritten from Python (`v0.1.x`–`v0.3.10`, previously built on `scapy`, `psutil`, and `ouilookup`) into **Rust** - eliminating Python and `libpcap` runtime dependencies while adding native PyO3/maturin Python bindings (`import arpwitch`).
+Starting with **`v1.0.0`**, `arpwitch` was rewritten from Python (`v0.1.x`-`v0.3.10`, previously built on `scapy`, `psutil`, and `ouilookup`) into **Rust** - eliminating Python and `libpcap` runtime dependencies while adding native PyO3/maturin Python bindings (`import arpwitch`).
 
 - The original Python codebase (formerly `master`) is preserved on the [`legacy-python`](https://github.com/threatpatrols/arpwitch/tree/legacy-python) branch for historical reference.
 - Existing `v0.3.x` JSON datafiles (`arpwitch.dat`) remain readable by `v1.0.0`.

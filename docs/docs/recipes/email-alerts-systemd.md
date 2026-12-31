@@ -56,17 +56,21 @@ sudo chmod 0755 /usr/local/bin/arpwitch-email-alert.sh
 Before enabling the service, verify mail delivery with mock environment variables:
 
 ```shell
-set -a && source /etc/arpwitch/email.env && set +a
-ARPWITCH_TRIGGER=mac_change_reply \
-ARPWITCH_PROTOCOL=arp \
-ARPWITCH_OP=reply \
-ARPWITCH_IP=192.168.1.10 \
-ARPWITCH_HW=00:d0:ef:11:22:33 \
-ARPWITCH_VENDOR="IGT" \
-ARPWITCH_DST_IP=192.168.1.10 \
-ARPWITCH_IFACE=eth0 \
-ARPWITCH_TS="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" \
-  /usr/local/bin/arpwitch-email-alert.sh
+sudo bash -c '
+  set -a
+  source /etc/arpwitch/email.env
+  set +a
+  ARPWITCH_TRIGGER=mac_change_reply \
+  ARPWITCH_PROTOCOL=arp \
+  ARPWITCH_OP=reply \
+  ARPWITCH_IP=192.168.1.10 \
+  ARPWITCH_HW=00:d0:ef:11:22:33 \
+  ARPWITCH_VENDOR="IGT" \
+  ARPWITCH_DST_IP=192.168.1.10 \
+  ARPWITCH_IFACE=eth0 \
+  ARPWITCH_TS="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" \
+    /usr/local/bin/arpwitch-email-alert.sh
+'
 ```
 
 ## 4. Create the `systemd` Service

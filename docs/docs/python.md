@@ -152,7 +152,9 @@ with arpwitch.Sniffer(
             )
 ```
 
-For non-blocking polling loops, call `sniffer.next_event(timeout_ms=500)` which returns an event `dict` or `None` on timeout.
+For non-blocking polling loops, call `sniffer.next_event(timeout_ms=500)` which returns an event `dict` or `None` on timeout, or call `sniffer.stop()` to shut down capture cleanly outside a `with` block.
+
+Additional `Sniffer` keyword arguments include `oui_file` (custom OUI file path), `cidr_include` (list of IPv4/IPv6 CIDRs to include), `request_select` (`"new"`, `"all"`, or `"none"`), and `reply_select` (`"new"`, `"all"`, or `"none"`). The module also exports `arpwitch.__version__` and `arpwitch.cli_main(argv)` for programmatic CLI invocation.
 
 !!! note "Capture Privileges"
     Opening `arpwitch.Sniffer` requires `root` / `CAP_NET_RAW` on Linux or `/dev/bpf*` read access on macOS. `OuiDatabase`, `Datafile`, and `parse_ethernet_frame` work unprivileged.

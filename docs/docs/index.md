@@ -9,8 +9,8 @@
 
 - **Zero runtime dependencies** - no Python, no Scapy, no `libpcap`. Linux releases are statically linked `musl` binaries (~1.5 MB).
 - **Real-time streaming capture** - packets are emitted to `stdout` as NDJSON immediately upon arrival, never stalled by batch intervals or slow subprocesses.
-- **Non-blocking `--exec` worker pool** - run `nmap` or custom scripts concurrently in bounded background workers with per-host cooldowns and `SIGTERM`→`SIGKILL` process-group timeouts.
-- **ARP security visibility** - detects new hosts (`new_ip_*`, `new_hw_*`) and **MAC changes / flip-flops** (`mac_change_*` with `previous_hw` for ARP spoofing or NIC swaps), plus gratuitous ARP, RFC 5227 probes, and 802.1Q VLAN tags.
+- **Non-blocking `--exec` worker pool** - run `nmap` or custom scripts concurrently in bounded background workers with per-host cooldowns and `SIGTERM`->`SIGKILL` process-group timeouts.
+- **ARP & IPv6 NDP security visibility** - detects new hosts (`new_ip_*`, `new_hw_*`) and **MAC changes / flip-flops** (`mac_change_*` with `previous_hw` for ARP spoofing or NIC swaps), optional IPv6 ICMPv6 Neighbor Discovery (`--ndp`), frame deduplication (`--dedup-ms`), gratuitous ARP, RFC 5227 probes, and 802.1Q VLAN tags.
 - **Embedded offline OUI database** - 32,500+ IEEE OUI prefixes compiled directly into the binary, inspectable via `--oui-dump` and replaceable via `--oui-file`.
 - **Signed & attested releases** - every release ships with `.deb`, `.rpm`, `.tar.gz`, raw binaries, a CycloneDX SBOM (`sbom.cdx.json`), GitHub build provenance & SBOM attestations, and Cosign keyless OIDC signatures (`SHA256SUMS.sigstore.json`).
 
