@@ -1,6 +1,6 @@
 # Python Library
 
-`arpwitch` ships on PyPI as a native Rust extension built with [PyO3](https://pyo3.rs) and [maturin](https://www.maturin.rs) (`abi3-py39` - a single wheel per platform works on Python 3.9 through 3.13+).
+`arpwitch` ships native Rust Python wheels on [GitHub Releases](https://github.com/threatpatrols/arpwitch/releases) built with [PyO3](https://pyo3.rs) and [maturin](https://www.maturin.rs) (`abi3-py39` - a single wheel per platform works on Python 3.9 through 3.13+).
 
 Installing the Python package gives you **both**:
 
@@ -9,14 +9,24 @@ Installing the Python package gives you **both**:
 
 ## Installation
 
-```shell
-# Install into a project environment
-pip install arpwitch
+Install the prebuilt `v1.0.2` wheel for your platform from GitHub Releases:
 
-# Or install as a standalone CLI tool with uv / pipx
-uv tool install arpwitch
-pipx install arpwitch
+```shell
+# Linux x86_64
+pip install https://github.com/threatpatrols/arpwitch/releases/download/v1.0.2/arpwitch-1.0.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+
+# Linux aarch64
+pip install https://github.com/threatpatrols/arpwitch/releases/download/v1.0.2/arpwitch-1.0.2-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl
+
+# macOS Apple Silicon (arm64)
+pip install https://github.com/threatpatrols/arpwitch/releases/download/v1.0.2/arpwitch-1.0.2-cp39-abi3-macosx_11_0_arm64.whl
+
+# macOS Intel (x86_64)
+pip install https://github.com/threatpatrols/arpwitch/releases/download/v1.0.2/arpwitch-1.0.2-cp39-abi3-macosx_10_12_x86_64.whl
 ```
+
+!!! note "PyPI Package Status"
+    PyPI currently serves the legacy `v0.3.10` Python/Scapy release. Install from the GitHub Releases wheel URLs above (or build locally with `maturin`) to get `v1.0.2`.
 
 ### Building Locally from Source
 

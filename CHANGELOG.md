@@ -1,3 +1,16 @@
+## 1.0.2 (2026-12-31)
+
+* **docs**:
+    * Fix invalid 8-character OUI prefix example (`DEADBEEF` -> `02DEAD`) in `other-command-examples.md`
+    * Add missing `protocol` field, optional `vlan`/`probe` notes, `{PROTO}` / `ARPWITCH_PROTOCOL` placeholder documentation, and IPv6 NDP coverage in `usage.md` and `README.md`
+    * Update Python installation docs (`install.md`, `python.md`, `index.md`, `README.md`) to reference `v1.0.2` GitHub Releases wheels while PyPI holds legacy `v0.3.10`
+    * Add `Security & Verification` (`security.md`) and `Changelog` (`changelog.md`) pages to Zensical docs
+* **security & ci**:
+    * Add `SECURITY.md`, `deny.toml`, and `cargo-deny` + `actionlint` CI checks
+    * Migrate `.github/workflows/docs.yml` to shared reusable Zensical workflows in `threatpatrols/github-workflows-public`
+    * Pin `Dockerfile` base image to immutable `rust:1.101.0-alpine@sha256:...` digest and enforce `--locked` in Docker and maturin wheel builds
+    * Align maintainer email (`contact@threatpatrols.com`) and copyright notices across `LICENSE`, `README.md`, and docs
+
 ## 1.0.1 (2026-12-31)
 
 * **deps & security**:

@@ -10,7 +10,7 @@
 | `--cidr-include <cidr>` | *(all)* | Only process source IPs matching these IPv4/IPv6 CIDR(s) (repeatable). |
 | `--cidr-exclude <cidr>` | *(none)* | Ignore source IPs matching these IPv4/IPv6 CIDR(s) (repeatable). |
 | `--dedup-ms <ms>` | `250` | Deduplication window in milliseconds for identical ARP frames (`0` disables). |
-| `--ignore-probes` | `false` | Ignore RFC 5227 ARP probes with sender IP `0.0.0.0`. |
+| `--ignore-probes` | `false` | Ignore RFC 5227 ARP probes (`0.0.0.0`) and IPv6 DAD probes (`::`). |
 | `--oui-file <path>` | *(built-in)* | External IEEE OUI file (`oui.csv`, `oui.txt`, or TSV) **replacing** the built-in OUI database. |
 | `--request-new` | *(default)* | Select ARP request events for new IP/HW addresses or MAC changes. |
 | `--request-none` | - | Ignore all ARP request events. |
@@ -25,7 +25,7 @@
 | `--exec-timeout <secs>` | `30` | Max runtime per `--exec` subprocess before `SIGTERM`→`SIGKILL` on its process group. |
 | `--exec-concurrency <n>` | `4` | Max concurrent background `--exec` workers. |
 | `--exec-cooldown <secs>` | `0` | Per-host (`IP:HW`) cooldown in seconds between `--exec` runs. |
-| `-q, --query <query>` | - | Query datafile by exact IPv4, MAC, CIDR (`192.168.1.0/24`), vendor substring, or `all`. |
+| `-q, --query <query>` | - | Query datafile by exact IPv4/IPv6, MAC, CIDR (`192.168.1.0/24`, `fe80::/10`), vendor substring, or `all`. |
 | `-s, --stats` | - | Print datafile summary statistics and exit. |
 | `--format <json\|table>` | `json` | Output format for `--query` and `--stats` (`json` or `table`). |
 | `--oui-dump` | - | Dump the active OUI database as sorted `HEX6<TAB>Vendor` TSV to `stdout` and exit. |
@@ -36,11 +36,12 @@
 
 ## NDJSON Event Schema
 
-Each triggered ARP event is written as a single compact JSON line to `stdout` (logs always go to `stderr`):
+Each triggered ARP/NDP event is written as a single compact JSON line to `stdout` (logs always go to `stderr`):
 
 ```json
 {
   "ts": "2026-12-31T00:00:00+00:00",
+  "protocol": "arp",
   "op": "reply",
   "ip": { "addr": "192.168.1.10", "new": false },
   "hw": { "addr": "00:d0:ef:11:22:33", "new": false, "vendor": "IGT" },
@@ -54,10 +55,12 @@ Each triggered ARP event is written as a single compact JSON line to `stdout` (l
 }
 ```
 
+Optional fields omitted when not applicable: `iface`, `vlan` (802.1Q VLAN ID), `gratuitous` (`true` only), `probe` (`true` only), and `mac_change`.
+
 ### Trigger Values
 
-- `new_ip_request` / `new_ip_reply` - first time this IPv4 address has been observed.
-- `mac_change_request` / `mac_change_reply` - an already-known IPv4 address is now claimed by a different MAC address (potential ARP spoofing or NIC swap).
+- `new_ip_request` / `new_ip_reply` - first time this IP address (IPv4 or IPv6) has been observed.
+- `mac_change_request` / `mac_change_reply` - an already-known IP address is now claimed by a different MAC address (potential ARP spoofing or NIC swap).
 - `new_hw_request` / `new_hw_reply` - first time this MAC address has been observed.
 - `all_request` / `all_reply` - emitted when `--request-all` or `--reply-all` is active.
 
@@ -67,10 +70,11 @@ Placeholders supported in `--exec` templates (shell `${VAR}` expressions are pre
 
 | Placeholder | Environment Variable | Value |
 |---|---|---|
-| `{IP}` | `ARPWITCH_IP` | Source IPv4 address |
+| `{IP}` | `ARPWITCH_IP` | Source IPv4/IPv6 address |
 | `{HW}` | `ARPWITCH_HW` | Source MAC address (`aa:bb:cc:dd:ee:ff`) |
-| `{DST_IP}` | `ARPWITCH_DST_IP` | Target IPv4 address |
+| `{DST_IP}` | `ARPWITCH_DST_IP` | Target IPv4/IPv6 address |
 | `{DST_HW}` | `ARPWITCH_DST_HW` | Target MAC address |
+| `{PROTO}` | `ARPWITCH_PROTOCOL` | Protocol (`arp` or `ndp`) |
 | `{OP}` | `ARPWITCH_OP` | `request` or `reply` |
 | `{TRIGGER}` | `ARPWITCH_TRIGGER` | Trigger name (e.g. `new_ip_request`, `mac_change_reply`) |
 | `{TS}` | `ARPWITCH_TS` | UTC RFC 3339 timestamp |

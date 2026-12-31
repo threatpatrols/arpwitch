@@ -16,7 +16,9 @@ nav = [
         { "Install & Verify" = "install.md" },
         { "CLI & Events" = "usage.md" },
         { "Python Library" = "python.md" },
+        { "Security & Verification" = "security.md" },
         { "Other" = [
+            "changelog.md",
             "project.md",
             "license.md",
         ] },

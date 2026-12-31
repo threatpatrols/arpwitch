@@ -48,7 +48,7 @@ Customize the table and use `--oui-file` to **replace** the built-in database:
 
 ```shell
 arpwitch --oui-dump > /etc/arpwitch/oui.tsv
-printf 'DEADBEEF\tInternal Lab VM\n' >> /etc/arpwitch/oui.tsv
+printf '02DEAD\tInternal Lab VM\n' >> /etc/arpwitch/oui.tsv
 sudo arpwitch --oui-file /etc/arpwitch/oui.tsv
 ```
 

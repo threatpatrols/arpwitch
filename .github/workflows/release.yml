@@ -198,7 +198,7 @@ jobs:
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist-wheels
+          args: --release --locked --out dist-wheels
           manylinux: ${{ matrix.manylinux }}
 
       - name: Upload wheel artifact

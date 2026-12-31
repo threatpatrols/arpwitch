@@ -3,7 +3,7 @@
 **Arpwitch** is a modern `arpwatch` replacement written in Rust by [Threat Patrols](https://www.threatpatrols.com). It ships as a single, zero-dependency native binary for **Linux** (static `musl`, `AF_PACKET` raw sockets) and **macOS** (`/dev/bpf*`) with real-time NDJSON output, ARP/NDP anomaly detection, offline IEEE OUI vendor resolution, non-blocking event command execution, and native Python bindings.
 
 !!! info "v1.0.0 Rust Rewrite & Legacy Python Branch"
-    `arpwitch` `v0.2.0`–`v0.3.10` (and earlier `v2018.2`) were implemented in Python using `scapy`. Starting in **`v1.0.0`**, `arpwitch` was completely rewritten in Rust while keeping compatibility with existing `v0.3.x` JSON datafiles and providing native PyO3 Python bindings (`pip install arpwitch`). The original Python implementation (formerly `master`) is preserved on the [`legacy-python`](https://github.com/threatpatrols/arpwitch/tree/legacy-python) branch for historical reference.
+    `arpwitch` `v0.2.0`-`v0.3.10` (and earlier `v2018.2`) were implemented in Python using `scapy`. Starting in **`v1.0.0`**, `arpwitch` was completely rewritten in Rust while keeping compatibility with existing `v0.3.x` JSON datafiles and providing native PyO3 Python wheels (see [Python Library](python.md)). The original Python implementation (formerly `master`) is preserved on the [`legacy-python`](https://github.com/threatpatrols/arpwitch/tree/legacy-python) branch for historical reference.
 
 ## Why Arpwitch
 
@@ -28,6 +28,7 @@ Ready-to-deploy, non-root (`CAP_NET_RAW`) `systemd` setups you can copy and run 
 - **[Systemd Examples](examples/systemd-examples.md)** - hardened non-root service unit, `journalctl` streaming, `SIGHUP` reloads, and drop-in overrides.
 - **[Other Command Examples](examples/other-command-examples.md)** - `--query` (IP/MAC/CIDR/vendor), `--format table`, `--stats`, `--oui-dump`, custom `--oui-file`, and shell completions.
 - **[Python Library](python.md)** - native `import arpwitch` bindings (`OuiDatabase`, `Datafile`, `parse_ethernet_frame`, live `Sniffer`).
+- **[Security & Verification](security.md)** - threat model, least-privilege `CAP_NET_RAW` capture, and Cosign / SBOM / attestation verification.
 
 ## Quick Start
 
