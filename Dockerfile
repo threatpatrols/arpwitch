@@ -22,7 +22,7 @@ FROM base AS builder
 
 # Cache release dependency compilation with matching RUSTFLAGS
 RUN TARGET="$(rustc -vV | sed -n 's/host: //p')" \
-    && mkdir -p src && echo 'fn main() {}' > src/main.rs \
+    && mkdir -p src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
     && RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --bin arpwitch --target "$TARGET" \
     && rm -rf src
 
@@ -30,7 +30,7 @@ RUN TARGET="$(rustc -vV | sed -n 's/host: //p')" \
 COPY src ./src
 COPY --from=tester /tmp/.tests-passed /tmp/.tests-passed
 RUN TARGET="$(rustc -vV | sed -n 's/host: //p')" \
-    && touch src/main.rs \
+    && touch src/main.rs src/lib.rs \
     && RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --bin arpwitch --target "$TARGET" \
     && cp "/src/target/$TARGET/release/arpwitch" /arpwitch \
     && file /arpwitch \
