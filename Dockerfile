@@ -23,7 +23,7 @@ FROM base AS builder
 # Cache release dependency compilation with matching RUSTFLAGS
 RUN TARGET="$(rustc -vV | sed -n 's/host: //p')" \
     && mkdir -p src && echo 'fn main() {}' > src/main.rs \
-    && RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target "$TARGET" \
+    && RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --bin arpwitch --target "$TARGET" \
     && rm -rf src
 
 # Build actual source after tests pass
@@ -31,7 +31,7 @@ COPY src ./src
 COPY --from=tester /tmp/.tests-passed /tmp/.tests-passed
 RUN TARGET="$(rustc -vV | sed -n 's/host: //p')" \
     && touch src/main.rs \
-    && RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target "$TARGET" \
+    && RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --bin arpwitch --target "$TARGET" \
     && cp "/src/target/$TARGET/release/arpwitch" /arpwitch \
     && file /arpwitch \
     && /arpwitch --version \

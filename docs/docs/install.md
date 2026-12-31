@@ -1,6 +1,16 @@
 # Install & Verify
 
-Prebuilt release packages and binaries are published on [GitHub Releases](https://github.com/threatpatrols/arpwitch/releases) for Linux (`amd64`, `arm64`) and macOS (`arm64`, `amd64`).
+Prebuilt release packages and binaries are published on [GitHub Releases](https://github.com/threatpatrols/arpwitch/releases) for Linux (`amd64`, `arm64`) and macOS (`arm64`, `amd64`), and Python wheels (CLI + native `import arpwitch` library) are available via PyPI.
+
+## Python (`pip` / `uv` / `pipx`)
+
+```shell
+pip install arpwitch
+# or as a standalone CLI tool:
+uv tool install arpwitch
+```
+
+See the [Python Library](python.md) guide for `OuiDatabase`, `Datafile`, `parse_ethernet_frame`, and `Sniffer` usage.
 
 ## Debian / Ubuntu (`.deb`)
 

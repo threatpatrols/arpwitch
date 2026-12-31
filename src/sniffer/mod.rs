@@ -27,7 +27,7 @@ pub trait PacketSource {
 pub fn open_native_sniffer(
     interfaces: &[String],
     enable_ndp: bool,
-) -> Result<Box<dyn PacketSource>> {
+) -> Result<Box<dyn PacketSource + Send>> {
     #[cfg(target_os = "linux")]
     {
         Ok(Box::new(linux::LinuxArpSniffer::open(

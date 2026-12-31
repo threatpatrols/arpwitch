@@ -1,7 +1,7 @@
 # arpwitch
 
-[![Build Tests](https://github.com/verbnetworks/arpwitch/actions/workflows/build-tests.yml/badge.svg)](https://github.com/verbnetworks/arpwitch/actions/workflows/build-tests.yml)
-![License](https://img.shields.io/github/license/verbnetworks/arpwitch.svg)
+[![Build Tests](https://github.com/threatpatrols/arpwitch/actions/workflows/ci.yml/badge.svg)](https://github.com/threatpatrols/arpwitch/actions/workflows/ci.yml)
+![License](https://img.shields.io/github/license/threatpatrols/arpwitch.svg)
 
 A modern `arpwatch` replacement written in Rust with real-time NDJSON output, ARP anomaly detection, and non-blocking event command execution. Supports **Linux** (`AF_PACKET` raw sockets) and **macOS** (`/dev/bpf*` capture) with zero external C library dependencies.
 
@@ -74,7 +74,8 @@ Passing any legacy v0.3.x flag prints a migration message and exits with status 
 | `-i` / `--interval` | *(removed — automatic debounced flushing)* |
 
 ## Project
-* GitHub - [github.com/verbnetworks/arpwitch](https://github.com/verbnetworks/arpwitch)
+* GitHub - [github.com/threatpatrols/arpwitch](https://github.com/threatpatrols/arpwitch)
+* Documentation - [threatpatrols.github.io/arpwitch](https://threatpatrols.github.io/arpwitch/)
 
 ---
-Copyright &copy; 2021 Nicholas de Jong
+Copyright &copy; 2021-2026 Nicholas de Jong, Threat Patrols Pty Ltd

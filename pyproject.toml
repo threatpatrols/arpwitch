@@ -1,0 +1,45 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "arpwitch"
+dynamic = ["version"]
+description = "A modern arpwatch replacement with real-time NDJSON outputs, ARP/NDP anomaly detection, and native Rust Python bindings."
+readme = "README.md"
+license = { text = "BSD-2-Clause" }
+requires-python = ">=3.9"
+authors = [
+    { name = "Nicholas de Jong", email = "contact@nicholasdejong.com" },
+    { name = "Threat Patrols Pty Ltd" },
+]
+keywords = ["arpwitch", "arpwatch", "arp", "ndp", "oui", "network", "security"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Intended Audience :: Information Technology",
+    "Topic :: System :: Networking :: Monitoring",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: BSD License",
+]
+
+[project.urls]
+Homepage = "https://threatpatrols.github.io/arpwitch/"
+Repository = "https://github.com/threatpatrols/arpwitch"
+Documentation = "https://threatpatrols.github.io/arpwitch/"
+
+[project.scripts]
+arpwitch = "arpwitch:main"
+
+[tool.maturin]
+python-source = "python"
+module-name = "arpwitch._arpwitch"
+features = ["python"]
+include = ["data/oui.tsv.gz", "LICENSE"]
