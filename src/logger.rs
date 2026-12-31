@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
@@ -28,7 +28,7 @@ pub fn log(level: LogLevel, message: &str) {
         return;
     }
 
-    let ts = Local::now().format("%Y-%m-%d %H:%M:%S %Z%z");
+    let ts = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S %Z%z");
     let color_line = "\x1b[90m";
     let color_reset = "\x1b[0m";
     let (level_str, level_color) = match level {

@@ -4,7 +4,7 @@ use std::io::Write;
 use std::net::IpAddr;
 use std::path::Path;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::cidr::IpNet;
@@ -14,7 +14,9 @@ use crate::logger;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn utc_timestamp() -> String {
-    Utc::now().format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
+    Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%S+00:00")
+        .to_string()
 }
 
 pub fn short_timestamp(ts: &str) -> String {
