@@ -3,18 +3,16 @@
 [![Build Tests](https://github.com/verbnetworks/arpwitch/actions/workflows/build-tests.yml/badge.svg)](https://github.com/verbnetworks/arpwitch/actions/workflows/build-tests.yml)
 ![License](https://img.shields.io/github/license/verbnetworks/arpwitch.svg)
 
-A modern `arpwatch` replacement written in Rust with JSON formatted outputs and easy options to exec commands when network changes are observed. Supports **Linux** (`AF_PACKET` raw sockets) and **macOS** (`/dev/bpf*` capture) with zero external C library dependencies.
-
-Includes a convenience `--exec` definition (`--nmap`) to invoke `nmap` when new network addresses are observed.
+A modern `arpwatch` replacement written in Rust with real-time NDJSON output, ARP anomaly detection, and non-blocking event command execution. Supports **Linux** (`AF_PACKET` raw sockets) and **macOS** (`/dev/bpf*` capture) with zero external C library dependencies.
 
 ## Features
-* Native ARP packet capture on **Linux** (`AF_PACKET`) and **macOS** (`/dev/bpf*`) — no `libpcap` or Python runtime required
-* Filter ARP events based on new addresses only, all ARP events, or disabled per request/reply
-* Easy to define `--exec` actions on ARP events (`{IP}`, `{HW}`, `{TS}`, `{ts}` substitutions) with automatic process-group timeout cleanup
-* Quick-to-use `--nmap` action to invoke `nmap` against newly observed hosts
-* Embedded IEEE OUI database (32,500+ entries) for offline hardware manufacturer resolution
-* Atomic JSON datafile writes with flush-on-exit (`SIGINT`/`SIGTERM`) and `--query` lookups
-* Colored logging to `stderr` while keeping `stdout` clean JSON for piping to `jq`
+* **True real-time streaming capture** on **Linux** (`AF_PACKET`) and **macOS** (`/dev/bpf*`) — no Scapy, no `libpcap`, no 2-second batch lag
+* **Non-blocking `--exec` worker pool** — slow commands (such as `nmap`) run in bounded background workers (`--exec-concurrency`, `--exec-timeout`, `--exec-cooldown`) with process-group (`SIGTERM`→`SIGKILL`) cleanup, so packet capture never stalls
+* **ARP anomaly detection** — detects new IPs, new MACs, and **MAC changes / flip-flops** (`mac_change` with `previous_hw` for ARP spoofing / NIC swaps), plus gratuitous ARP, RFC 5227 probe (`--ignore-probes`), and 802.1Q VLAN metadata
+* **Frame deduplication** (`--dedup-ms`) to suppress duplicate frames on bridged / multi-interface hosts
+* **Rich `--exec` substitutions & env vars** — `{IP}`, `{HW}`, `{DST_IP}`, `{DST_HW}`, `{OP}`, `{TRIGGER}`, `{TS}`, `{ts}`, `{IFACE}`, `{VENDOR}` (shell-escaped) plus `ARPWITCH_*` environment variables
+* **Embedded IEEE OUI database** (32,500+ entries) — inspectable with `--oui-dump` and replaceable via `--oui-file` (`oui.csv`, `oui.txt`, or TSV)
+* **Automatic debounced JSON persistence** — defaults to `./arpwitch.dat`, writes atomically, flushes on `SIGINT`/`SIGTERM`, and supports `--stats` and `--query` by IP, MAC, CIDR (`192.168.1.0/24`), vendor substring, or `all` (reads legacy v0.3.x datafiles seamlessly)
 
 ## Build & Installation
 ```shell
@@ -24,7 +22,7 @@ cargo build --release
 The compiled binary is written to `target/release/arpwitch`.
 
 ### Privileges
-Sniffing ARP packets requires elevated packet-capture privileges:
+Sniffing ARP packets requires packet-capture privileges:
 - **Linux:** run with `sudo`, or grant `CAP_NET_RAW` directly to the binary:
   ```shell
   sudo setcap cap_net_raw+ep target/release/arpwitch
@@ -32,20 +30,48 @@ Sniffing ARP packets requires elevated packet-capture privileges:
 - **macOS:** run with `sudo` (or ensure your user has read access to `/dev/bpf*`).
 
 ## Command Line Usage
-Use `arpwitch` to `nmap` all new hosts on the network:
+Start sniffing immediately using `./arpwitch.dat`:
 ```shell
-sudo arpwitch --nmap --datafile /tmp/arpwitch.dat
+sudo arpwitch | jq .
 ```
 
-Query a saved datafile by IPv4 or MAC address:
+Run `nmap` on newly observed hosts without stalling ARP capture:
 ```shell
-arpwitch --datafile /tmp/arpwitch.dat --query 192.168.1.1
+sudo arpwitch --exec-nmap --exec-concurrency 4 --exec-cooldown 300 --datafile /tmp/arpwitch.dat | jq .
 ```
 
-Bind to a specific network interface (defaults to all active interfaces):
+Watch specific interfaces and ignore `0.0.0.0` ARP probes:
 ```shell
-sudo arpwitch --interface eth0 --datafile /tmp/arpwitch.dat
+sudo arpwitch -I eth0 -I eth1 --ignore-probes --request-all --reply-new
 ```
+
+Dump the built-in OUI database or replace it with a custom file:
+```shell
+arpwitch --oui-dump > custom-oui.tsv
+sudo arpwitch --oui-file custom-oui.tsv
+```
+
+Query a saved datafile by IPv4, MAC, CIDR block, vendor, or view summary stats:
+```shell
+arpwitch -q 192.168.1.0/24
+arpwitch -f /tmp/arpwitch.dat -q tp-link
+arpwitch --stats
+```
+
+## Migrating from v0.3.x to v1.0.0
+Passing any legacy v0.3.x flag prints a migration message and exits with status `2`:
+
+| Legacy v0.3.x Flag | v1.0.0 Replacement |
+|---|---|
+| `-req` / `--new-request` | `--request-new` |
+| `-noreq` / `--no-request` | `--request-none` |
+| `-allreq` / `--all-request` | `--request-all` |
+| `-rep` / `--new-reply` | `--reply-new` |
+| `-norep` / `--no-reply` | `--reply-none` |
+| `-allrep` / `--all-reply` | `--reply-all` |
+| `-n` / `--nmap` | `--exec-nmap` |
+| `-u` / `--user` | `--exec-user` |
+| `-i` / `--interval` | *(removed — automatic debounced flushing)* |
 
 ## Project
 * GitHub - [github.com/verbnetworks/arpwitch](https://github.com/verbnetworks/arpwitch)

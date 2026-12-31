@@ -3,7 +3,7 @@ use serde::Serialize;
 pub const ETH_P_ARP: u16 = 0x0806;
 pub const ETH_P_8021Q: u16 = 0x8100;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ArpOp {
     Request,
@@ -19,7 +19,7 @@ impl ArpOp {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct ArpEndpoint {
     pub hw: String,
     pub ip: String,
@@ -30,23 +30,40 @@ pub struct ArpPacket {
     pub op: ArpOp,
     pub src: ArpEndpoint,
     pub dst: ArpEndpoint,
+    pub iface: Option<String>,
+    pub vlan: Option<u16>,
+}
+
+impl ArpPacket {
+    /// RFC 5227 ARP Probe: sender IP is `0.0.0.0` (used for Duplicate Address Detection).
+    pub fn is_probe(&self) -> bool {
+        self.src.ip == "0.0.0.0"
+    }
+
+    /// Gratuitous ARP: sender IP equals target IP (announcing or updating an IP->MAC mapping).
+    pub fn is_gratuitous(&self) -> bool {
+        !self.is_probe() && self.src.ip == self.dst.ip
+    }
 }
 
 /// Parse a raw Ethernet II frame (with optional 802.1Q VLAN tag) carrying an IPv4-over-Ethernet
 /// ARP request or reply. Returns `None` for non-ARP frames or non-request/reply ARP ops.
-pub fn parse_ethernet_arp(frame: &[u8]) -> Option<ArpPacket> {
+pub fn parse_ethernet_arp(frame: &[u8], iface: Option<String>) -> Option<ArpPacket> {
     if frame.len() < 14 {
         return None;
     }
 
     let mut ethertype = u16::from_be_bytes([frame[12], frame[13]]);
     let mut offset = 14usize;
+    let mut vlan = None;
 
     // Handle single 802.1Q VLAN tag
     if ethertype == ETH_P_8021Q {
         if frame.len() < 18 {
             return None;
         }
+        let tci = u16::from_be_bytes([frame[14], frame[15]]);
+        vlan = Some(tci & 0x0fff);
         ethertype = u16::from_be_bytes([frame[16], frame[17]]);
         offset = 18;
     }
@@ -82,7 +99,13 @@ pub fn parse_ethernet_arp(frame: &[u8]) -> Option<ArpPacket> {
         ip: format_ipv4(&arp[24..28]),
     };
 
-    Some(ArpPacket { op, src, dst })
+    Some(ArpPacket {
+        op,
+        src,
+        dst,
+        iface,
+        vlan,
+    })
 }
 
 pub fn format_mac(bytes: &[u8]) -> String {
@@ -100,55 +123,62 @@ pub fn format_ipv4(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    fn sample_arp_frame(op: u16, vlan: bool) -> Vec<u8> {
+    fn sample_arp_frame(op: u16, vlan: Option<u16>, spa: [u8; 4], tpa: [u8; 4]) -> Vec<u8> {
         let mut frame = Vec::new();
-        // dst MAC (broadcast), src MAC
         frame.extend_from_slice(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
         frame.extend_from_slice(&[0xcc, 0x32, 0xe5, 0x00, 0x00, 0x01]);
-        if vlan {
+        if let Some(vid) = vlan {
             frame.extend_from_slice(&ETH_P_8021Q.to_be_bytes());
-            frame.extend_from_slice(&[0x00, 0x0a]); // VLAN 10
+            frame.extend_from_slice(&vid.to_be_bytes());
         }
         frame.extend_from_slice(&ETH_P_ARP.to_be_bytes());
-        // ARP header
-        frame.extend_from_slice(&1u16.to_be_bytes()); // htype Ethernet
-        frame.extend_from_slice(&0x0800u16.to_be_bytes()); // ptype IPv4
-        frame.push(6); // hlen
-        frame.push(4); // plen
+        frame.extend_from_slice(&1u16.to_be_bytes());
+        frame.extend_from_slice(&0x0800u16.to_be_bytes());
+        frame.push(6);
+        frame.push(4);
         frame.extend_from_slice(&op.to_be_bytes());
-        // sha, spa, tha, tpa
         frame.extend_from_slice(&[0xcc, 0x32, 0xe5, 0x00, 0x00, 0x01]);
-        frame.extend_from_slice(&[192, 168, 1, 1]);
+        frame.extend_from_slice(&spa);
         frame.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
-        frame.extend_from_slice(&[192, 168, 1, 254]);
+        frame.extend_from_slice(&tpa);
         frame
     }
 
     #[test]
     fn parses_standard_arp_request() {
-        let frame = sample_arp_frame(1, false);
-        let pkt = parse_ethernet_arp(&frame).expect("valid ARP request");
+        let frame = sample_arp_frame(1, None, [192, 168, 1, 1], [192, 168, 1, 254]);
+        let pkt = parse_ethernet_arp(&frame, Some("eth0".to_string())).expect("valid ARP request");
         assert_eq!(pkt.op, ArpOp::Request);
         assert_eq!(pkt.src.hw, "cc:32:e5:00:00:01");
         assert_eq!(pkt.src.ip, "192.168.1.1");
-        assert_eq!(pkt.dst.hw, "00:00:00:00:00:00");
         assert_eq!(pkt.dst.ip, "192.168.1.254");
+        assert_eq!(pkt.iface.as_deref(), Some("eth0"));
+        assert_eq!(pkt.vlan, None);
+        assert!(!pkt.is_probe());
+        assert!(!pkt.is_gratuitous());
     }
 
     #[test]
-    fn parses_vlan_tagged_arp_reply() {
-        let frame = sample_arp_frame(2, true);
-        let pkt = parse_ethernet_arp(&frame).expect("valid VLAN ARP reply");
+    fn parses_vlan_tagged_gratuitous_and_probe_frames() {
+        let garp = sample_arp_frame(2, Some(42), [10, 0, 0, 5], [10, 0, 0, 5]);
+        let pkt = parse_ethernet_arp(&garp, None).expect("valid VLAN GARP");
         assert_eq!(pkt.op, ArpOp::Reply);
-        assert_eq!(pkt.src.ip, "192.168.1.1");
+        assert_eq!(pkt.vlan, Some(42));
+        assert!(pkt.is_gratuitous());
+        assert!(!pkt.is_probe());
+
+        let probe = sample_arp_frame(1, None, [0, 0, 0, 0], [10, 0, 0, 5]);
+        let pkt = parse_ethernet_arp(&probe, None).expect("valid ARP probe");
+        assert!(pkt.is_probe());
+        assert!(!pkt.is_gratuitous());
     }
 
     #[test]
     fn rejects_non_arp_or_truncated_frames() {
-        assert!(parse_ethernet_arp(&[0u8; 10]).is_none());
-        let mut frame = sample_arp_frame(1, false);
+        assert!(parse_ethernet_arp(&[0u8; 10], None).is_none());
+        let mut frame = sample_arp_frame(1, None, [192, 168, 1, 1], [192, 168, 1, 2]);
         frame[12] = 0x08;
-        frame[13] = 0x00; // IPv4 instead of ARP
-        assert!(parse_ethernet_arp(&frame).is_none());
+        frame[13] = 0x00;
+        assert!(parse_ethernet_arp(&frame, None).is_none());
     }
 }

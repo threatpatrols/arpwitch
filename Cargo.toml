@@ -1,6 +1,6 @@
 [package]
 name = "arpwitch"
-version = "0.4.0"
+version = "1.0.0"
 edition = "2021"
 authors = ["Nicholas de Jong <contact@nicholasdejong.com>"]
 description = "A modern arpwatch replacement with JSON formatted outputs and easy options to exec commands when network changes are observed."

@@ -14,7 +14,7 @@ pub enum ArpWitchError {
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
-    #[error("unsupported placeholder in --exec command: {0} (valid: {{IP}}, {{HW}}, {{TS}}, {{ts}})")]
+    #[error("unsupported placeholder in --exec command: {0} (valid: {{IP}}, {{HW}}, {{DST_IP}}, {{DST_HW}}, {{OP}}, {{TRIGGER}}, {{TS}}, {{ts}}, {{IFACE}}, {{VENDOR}})")]
     InvalidExecTemplate(String),
 
     #[error("{0}")]

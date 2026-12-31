@@ -9,34 +9,34 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 
-pub const DEFAULT_SNIFF_BATCH_SIZE: usize = 16;
-pub const DEFAULT_SNIFF_BATCH_TIMEOUT: Duration = Duration::from_secs(2);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextPacket {
+    Packet(ArpPacket),
+    Timeout,
+    Eof,
+}
 
-/// Abstraction over platform-specific ARP packet capture (enables deterministic testing).
+/// Continuous, event-driven ARP packet source (replaces Scapy's blocking batch model).
 pub trait PacketSource {
-    fn sniff_batch(
-        &mut self,
-        max_packets: usize,
-        timeout: Duration,
-        stop: &AtomicBool,
-    ) -> Result<Vec<ArpPacket>>;
+    fn next_packet(&mut self, timeout: Duration, stop: &AtomicBool) -> Result<NextPacket>;
 }
 
 /// Open the native platform ARP sniffer (`AF_PACKET` on Linux, `/dev/bpf*` on macOS).
-pub fn open_native_sniffer(interface: Option<&str>) -> Result<Box<dyn PacketSource>> {
+/// When `interfaces` is empty, listens on all active network interfaces.
+pub fn open_native_sniffer(interfaces: &[String]) -> Result<Box<dyn PacketSource>> {
     #[cfg(target_os = "linux")]
     {
-        Ok(Box::new(linux::LinuxArpSniffer::open(interface)?))
+        Ok(Box::new(linux::LinuxArpSniffer::open(interfaces)?))
     }
 
     #[cfg(target_os = "macos")]
     {
-        Ok(Box::new(macos::MacOsArpSniffer::open(interface)?))
+        Ok(Box::new(macos::MacOsArpSniffer::open(interfaces)?))
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
-        let _ = interface;
+        let _ = interfaces;
         Err(crate::error::ArpWitchError::Other(
             "ARP sniffing is only supported on Linux and macOS".to_string(),
         ))

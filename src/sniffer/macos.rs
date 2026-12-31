@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::ffi::{CStr, CString};
 use std::io;
 use std::mem;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::error::{ArpWitchError, Result};
 use crate::packet::{parse_ethernet_arp, ArpPacket};
-use crate::sniffer::PacketSource;
+use crate::sniffer::{NextPacket, PacketSource};
 
 // macOS <net/bpf.h> ioctl numbers (LP64 Darwin)
 const BIOCGBLEN: libc::c_ulong = 0x4004_4266; // _IOR('B', 102, u32)
@@ -58,6 +58,7 @@ fn bpf_wordalign(x: usize) -> usize {
 
 struct BpfHandle {
     fd: RawFd,
+    iface: String,
     buf: Vec<u8>,
 }
 
@@ -71,31 +72,33 @@ impl Drop for BpfHandle {
 
 pub struct MacOsArpSniffer {
     handles: Vec<BpfHandle>,
+    pending: VecDeque<ArpPacket>,
 }
 
 impl MacOsArpSniffer {
-    pub fn open(interface: Option<&str>) -> Result<Self> {
-        let interfaces = match interface {
-            Some(iface) => vec![iface.to_string()],
-            None => discover_active_interfaces()?,
+    pub fn open(interfaces: &[String]) -> Result<Self> {
+        let explicit = !interfaces.is_empty();
+        let target_ifaces = if explicit {
+            interfaces.to_vec()
+        } else {
+            discover_active_interfaces()?
         };
 
-        if interfaces.is_empty() {
+        if target_ifaces.is_empty() {
             return Err(ArpWitchError::Interface(
                 "no active non-loopback network interfaces found".to_string(),
             ));
         }
 
         let mut handles = Vec::new();
-        for iface in &interfaces {
+        for iface in &target_ifaces {
             match open_bpf_for_interface(iface) {
                 Ok(handle) => handles.push(handle),
                 Err(ArpWitchError::PermissionDenied(msg)) => {
                     return Err(ArpWitchError::PermissionDenied(msg));
                 }
                 Err(err) => {
-                    // If user explicitly asked for this interface, propagate the error.
-                    if interface.is_some() {
+                    if explicit {
                         return Err(err);
                     }
                     crate::logger::debug(format!(
@@ -111,7 +114,10 @@ impl MacOsArpSniffer {
             ));
         }
 
-        Ok(Self { handles })
+        Ok(Self {
+            handles,
+            pending: VecDeque::new(),
+        })
     }
 }
 
@@ -206,11 +212,11 @@ fn open_bpf_for_interface(iface: &str) -> Result<BpfHandle> {
 
     // Classic BPF filter: accept EtherType 0x0806 (ARP) or 0x8100 (802.1Q VLAN).
     let mut insns = [
-        BpfInsn { code: 0x28, jt: 0, jf: 0, k: 12 },       // ldh [12]
-        BpfInsn { code: 0x15, jt: 1, jf: 0, k: 0x0806 },   // jeq #0x0806 -> accept
-        BpfInsn { code: 0x15, jt: 0, jf: 1, k: 0x8100 },   // jeq #0x8100 -> accept, else drop
-        BpfInsn { code: 0x06, jt: 0, jf: 0, k: 0x0004_0000 }, // ret #262144
-        BpfInsn { code: 0x06, jt: 0, jf: 0, k: 0 },        // ret #0
+        BpfInsn { code: 0x28, jt: 0, jf: 0, k: 12 },
+        BpfInsn { code: 0x15, jt: 1, jf: 0, k: 0x0806 },
+        BpfInsn { code: 0x15, jt: 0, jf: 1, k: 0x8100 },
+        BpfInsn { code: 0x06, jt: 0, jf: 0, k: 0x0004_0000 },
+        BpfInsn { code: 0x06, jt: 0, jf: 0, k: 0 },
     ];
     let prog = BpfProgram {
         bf_len: insns.len() as u32,
@@ -229,27 +235,28 @@ fn open_bpf_for_interface(iface: &str) -> Result<BpfHandle> {
 
     Ok(BpfHandle {
         fd,
+        iface: iface.to_string(),
         buf: vec![0u8; blen as usize],
     })
 }
 
 impl PacketSource for MacOsArpSniffer {
-    fn sniff_batch(
-        &mut self,
-        max_packets: usize,
-        timeout: Duration,
-        stop: &AtomicBool,
-    ) -> Result<Vec<ArpPacket>> {
-        let mut packets = Vec::with_capacity(max_packets);
+    fn next_packet(&mut self, timeout: Duration, stop: &AtomicBool) -> Result<NextPacket> {
+        if let Some(pkt) = self.pending.pop_front() {
+            return Ok(NextPacket::Packet(pkt));
+        }
+
         let deadline = Instant::now() + timeout;
 
-        while packets.len() < max_packets && !stop.load(Ordering::Relaxed) {
+        while !stop.load(Ordering::Relaxed) {
             let now = Instant::now();
             if now >= deadline {
-                break;
+                return Ok(NextPacket::Timeout);
             }
-            let remaining = deadline.saturating_duration_since(now);
-            let wait_ms = remaining.as_millis().min(200) as libc::c_int;
+            let wait_ms = deadline
+                .saturating_duration_since(now)
+                .as_millis()
+                .min(200) as libc::c_int;
 
             let mut pollfds: Vec<libc::pollfd> = self
                 .handles
@@ -283,10 +290,6 @@ impl PacketSource for MacOsArpSniffer {
                 if (pfd.revents & libc::POLLIN) == 0 {
                     continue;
                 }
-                if packets.len() >= max_packets || stop.load(Ordering::Relaxed) {
-                    break;
-                }
-
                 let handle = &mut self.handles[idx];
                 let n = unsafe {
                     libc::read(
@@ -311,17 +314,18 @@ impl PacketSource for MacOsArpSniffer {
                         break;
                     }
                     let frame = &handle.buf[offset + hdr_len..offset + hdr_len + cap_len];
-                    if let Some(pkt) = parse_ethernet_arp(frame) {
-                        packets.push(pkt);
-                        if packets.len() >= max_packets {
-                            break;
-                        }
+                    if let Some(pkt) = parse_ethernet_arp(frame, Some(handle.iface.clone())) {
+                        self.pending.push_back(pkt);
                     }
                     offset += bpf_wordalign(hdr_len + cap_len);
                 }
             }
+
+            if let Some(pkt) = self.pending.pop_front() {
+                return Ok(NextPacket::Packet(pkt));
+            }
         }
 
-        Ok(packets)
+        Ok(NextPacket::Eof)
     }
 }
