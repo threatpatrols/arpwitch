@@ -58,8 +58,12 @@ arpwitch -f /tmp/arpwitch.dat -q tp-link
 arpwitch --stats
 ```
 
-## Migrating from v0.3.x to v1.0.0
-Passing any legacy v0.3.x flag prints a migration message and exits with status `2`:
+## Migrating from v0.3.x (Legacy Python) to v1.0.0 (Rust)
+Starting with **`v1.0.0`**, `arpwitch` was rewritten from Python (`v0.1.x`–`v0.3.10`, previously built on `scapy`, `psutil`, and `ouilookup`) into **Rust** — eliminating Python and `libpcap` runtime dependencies while adding native PyO3/maturin Python bindings (`import arpwitch`).
+
+- The original Python codebase (formerly `master`) is preserved on the [`legacy-python`](https://github.com/threatpatrols/arpwitch/tree/legacy-python) branch for historical reference.
+- Existing `v0.3.x` JSON datafiles (`arpwitch.dat`) remain readable by `v1.0.0`.
+- Passing any legacy `v0.3.x` CLI flag prints a migration message and exits with status `2`:
 
 | Legacy v0.3.x Flag | v1.0.0 Replacement |
 |---|---|
