@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify-linux:
-    name: Linux — Format, Clippy, Static Build & Smoke
+    name: Linux - Format, Clippy, Static Build & Smoke
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -50,7 +50,7 @@ jobs:
           retention-days: 14
 
   verify-macos:
-    name: macOS — Clippy, Test & Release Build
+    name: macOS - Clippy, Test & Release Build
     runs-on: macos-latest
     timeout-minutes: 20
     permissions:

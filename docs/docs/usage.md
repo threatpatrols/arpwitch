@@ -13,25 +13,25 @@
 | `--ignore-probes` | `false` | Ignore RFC 5227 ARP probes with sender IP `0.0.0.0`. |
 | `--oui-file <path>` | *(built-in)* | External IEEE OUI file (`oui.csv`, `oui.txt`, or TSV) **replacing** the built-in OUI database. |
 | `--request-new` | *(default)* | Select ARP request events for new IP/HW addresses or MAC changes. |
-| `--request-none` | — | Ignore all ARP request events. |
-| `--request-all` | — | Select all ARP request events. |
+| `--request-none` | - | Ignore all ARP request events. |
+| `--request-all` | - | Select all ARP request events. |
 | `--reply-new` | *(default)* | Select ARP reply events for new IP/HW addresses or MAC changes. |
-| `--reply-none` | — | Ignore all ARP reply events. |
-| `--reply-all` | — | Select all ARP reply events. |
-| `-e, --exec <cmd>` | — | Command to run asynchronously in the background worker pool on selected events. |
-| `--exec-nmap` | — | Built-in `--exec` preset running `nmap -n -T4 -Pn -oX arpwitch-nmap-{IP}-{ts}.xml {IP}`. |
+| `--reply-none` | - | Ignore all ARP reply events. |
+| `--reply-all` | - | Select all ARP reply events. |
+| `-e, --exec <cmd>` | - | Command to run asynchronously in the background worker pool on selected events. |
+| `--exec-nmap` | - | Built-in `--exec` preset running `nmap -n -T4 -Pn -oX arpwitch-nmap-{IP}-{ts}.xml {IP}`. |
 | `--exec-on <triggers>` | `all` | Fire `--exec` only on matching trigger categories (`all`, `new_ip`, `new_hw`, `mac_change`; comma-separated or repeatable). |
 | `--exec-user <user>` | *(current)* | Run `--exec` commands via `sudo -u <user>`. |
 | `--exec-timeout <secs>` | `30` | Max runtime per `--exec` subprocess before `SIGTERM`→`SIGKILL` on its process group. |
 | `--exec-concurrency <n>` | `4` | Max concurrent background `--exec` workers. |
 | `--exec-cooldown <secs>` | `0` | Per-host (`IP:HW`) cooldown in seconds between `--exec` runs. |
-| `-q, --query <query>` | — | Query datafile by exact IPv4, MAC, CIDR (`192.168.1.0/24`), vendor substring, or `all`. |
-| `-s, --stats` | — | Print datafile summary statistics and exit. |
+| `-q, --query <query>` | - | Query datafile by exact IPv4, MAC, CIDR (`192.168.1.0/24`), vendor substring, or `all`. |
+| `-s, --stats` | - | Print datafile summary statistics and exit. |
 | `--format <json\|table>` | `json` | Output format for `--query` and `--stats` (`json` or `table`). |
-| `--oui-dump` | — | Dump the active OUI database as sorted `HEX6<TAB>Vendor` TSV to `stdout` and exit. |
-| `--completions <shell>` | — | Generate shell completion script (`bash`, `zsh`, `fish`, `elvish`, `powershell`) and exit. |
-| `-v, --version` | — | Print version JSON and exit. |
-| `-w, --witch` | — | Print ASCII witch to `stdout` and exit. |
+| `--oui-dump` | - | Dump the active OUI database as sorted `HEX6<TAB>Vendor` TSV to `stdout` and exit. |
+| `--completions <shell>` | - | Generate shell completion script (`bash`, `zsh`, `fish`, `elvish`, `powershell`) and exit. |
+| `-v, --version` | - | Print version JSON and exit. |
+| `-w, --witch` | - | Print ASCII witch to `stdout` and exit. |
 | `-d, --debug` | `false` | Emit verbose colored logs to `stderr`. |
 
 ## NDJSON Event Schema
@@ -56,10 +56,10 @@ Each triggered ARP event is written as a single compact JSON line to `stdout` (l
 
 ### Trigger Values
 
-- `new_ip_request` / `new_ip_reply` — first time this IPv4 address has been observed.
-- `mac_change_request` / `mac_change_reply` — an already-known IPv4 address is now claimed by a different MAC address (potential ARP spoofing or NIC swap).
-- `new_hw_request` / `new_hw_reply` — first time this MAC address has been observed.
-- `all_request` / `all_reply` — emitted when `--request-all` or `--reply-all` is active.
+- `new_ip_request` / `new_ip_reply` - first time this IPv4 address has been observed.
+- `mac_change_request` / `mac_change_reply` - an already-known IPv4 address is now claimed by a different MAC address (potential ARP spoofing or NIC swap).
+- `new_hw_request` / `new_hw_reply` - first time this MAC address has been observed.
+- `all_request` / `all_reply` - emitted when `--request-all` or `--reply-all` is active.
 
 ## `--exec` Placeholders & Environment Variables
 
@@ -92,4 +92,4 @@ Legacy v0.3.x flags are automatically detected and print migration instructions 
 | `-allrep` / `--all-reply` | `--reply-all` |
 | `-n` / `--nmap` | `--exec-nmap` |
 | `-u` / `--user` | `--exec-user` |
-| `-i` / `--interval` | *(removed — automatic debounced flushing)* |
+| `-i` / `--interval` | *(removed - automatic debounced flushing)* |

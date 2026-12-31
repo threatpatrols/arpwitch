@@ -1,6 +1,6 @@
 # Python Library
 
-`arpwitch` ships on PyPI as a native Rust extension built with [PyO3](https://pyo3.rs) and [maturin](https://www.maturin.rs) (`abi3-py39` — a single wheel per platform works on Python 3.9 through 3.13+).
+`arpwitch` ships on PyPI as a native Rust extension built with [PyO3](https://pyo3.rs) and [maturin](https://www.maturin.rs) (`abi3-py39` - a single wheel per platform works on Python 3.9 through 3.13+).
 
 Installing the Python package gives you **both**:
 

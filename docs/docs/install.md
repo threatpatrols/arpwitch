@@ -15,31 +15,31 @@ See the [Python Library](python.md) guide for `OuiDatabase`, `Datafile`, `parse_
 ## Debian / Ubuntu (`.deb`)
 
 ```shell
-curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch_1.0.0_amd64.deb
-sudo dpkg -i arpwitch_1.0.0_amd64.deb
+curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch_1.0.1_amd64.deb
+sudo dpkg -i arpwitch_1.0.1_amd64.deb
 ```
 
 ## RHEL / Fedora / Rocky (`.rpm`)
 
 ```shell
-curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch-1.0.0-1.x86_64.rpm
-sudo rpm -Uvh arpwitch-1.0.0-1.x86_64.rpm
+curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch-1.0.1-1.x86_64.rpm
+sudo rpm -Uvh arpwitch-1.0.1-1.x86_64.rpm
 ```
 
 ## Linux Static Binary (`.tar.gz`)
 
 ```shell
-curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch-v1.0.0-linux-amd64.tar.gz
-tar -xzf arpwitch-v1.0.0-linux-amd64.tar.gz
+curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch-v1.0.1-linux-amd64.tar.gz
+tar -xzf arpwitch-v1.0.1-linux-amd64.tar.gz
 sudo install -m 0755 arpwitch /usr/local/bin/arpwitch
 ```
 
 ## macOS (`.tar.gz`)
 
 ```shell
-# Apple Silicon (arm64) — use darwin-amd64 on Intel Macs
-curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch-v1.0.0-darwin-arm64.tar.gz
-tar -xzf arpwitch-v1.0.0-darwin-arm64.tar.gz
+# Apple Silicon (arm64) - use darwin-amd64 on Intel Macs
+curl -LO https://github.com/threatpatrols/arpwitch/releases/latest/download/arpwitch-v1.0.1-darwin-arm64.tar.gz
+tar -xzf arpwitch-v1.0.1-darwin-arm64.tar.gz
 sudo install -m 0755 arpwitch /usr/local/bin/arpwitch
 ```
 
@@ -86,5 +86,5 @@ sha256sum -c SHA256SUMS --ignore-missing
 ### 3. Verify GitHub Build Provenance & SBOM Attestation
 
 ```shell
-gh attestation verify arpwitch-v1.0.0-linux-amd64 --owner threatpatrols
+gh attestation verify arpwitch-v1.0.1-linux-amd64 --owner threatpatrols
 ```

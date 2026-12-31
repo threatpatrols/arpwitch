@@ -1,7 +1,17 @@
+## 1.0.1 (2026-12-31)
+
+* **deps & security**:
+    * Upgrade `pyo3` to `0.30.1` (migrating to `Py<PyAny>` and `Python::detach`)
+    * Pin all GitHub Actions to 40-character commit SHAs and bump `actions/upload-pages-artifact` (v5.0.1) and `softprops/action-gh-release` (v3.0.6)
+    * Add Dependabot configuration with 14-day cooldown across Cargo, GitHub Actions, Docker, and uv docs dependencies
+* **docs**:
+    * Split documentation into dedicated Examples (`watcher-examples`, `systemd-examples`, `other-command-examples`) and turnkey `systemd` Recipes (`email-alerts-systemd`, `slack-alerts-systemd`, `multi-action-dispatcher`)
+    * Document `v1.0.0` Rust rewrite history and `legacy-python` branch in `README.md` and docs
+
 ## 1.0.0 (2026-12-31)
 
 * **breaking**:
-    * Full Rust rewrite with native Linux (`AF_PACKET`) and macOS (`/dev/bpf*`) capture — zero Python, Scapy, or `libpcap` runtime dependencies
+    * Full Rust rewrite with native Linux (`AF_PACKET`) and macOS (`/dev/bpf*`) capture - zero Python, Scapy, or `libpcap` runtime dependencies
     * Redesigned CLI flags (`--request-new`/`--request-none`/`--request-all`, `--reply-new`/`--reply-none`/`--reply-all`, `--exec-nmap`, `--exec-user`); legacy v0.3.x flags emit clear migration guidance
     * Default datafile `./arpwitch.dat` in CWD and automatic debounced atomic flushing (removed `--interval`)
 * **features**:

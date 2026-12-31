@@ -2,7 +2,7 @@
 site_name = "Threat Patrols Arpwitch"
 site_url = "https://threatpatrols.github.io/arpwitch/"
 site_author = "Threat Patrols Pty Ltd"
-site_description = "Arpwitch — zero-dependency Rust arpwatch replacement with real-time NDJSON outputs, ARP anomaly detection, and non-blocking event command execution"
+site_description = "Arpwitch - zero-dependency Rust arpwatch replacement with real-time NDJSON outputs, ARP/NDP anomaly detection, and non-blocking event command execution"
 repo_url = "https://github.com/threatpatrols/arpwitch"
 repo_name = "threatpatrols/arpwitch"
 copyright = "Copyright &copy; 2026 Threat Patrols Pty Ltd"
@@ -16,11 +16,22 @@ nav = [
         { "Install & Verify" = "install.md" },
         { "CLI & Events" = "usage.md" },
         { "Python Library" = "python.md" },
-        { "Examples" = "examples.md" },
         { "Other" = [
             "project.md",
             "license.md",
         ] },
+    ] },
+    { "Recipes" = [
+        { "Overview" = "recipes.md" },
+        { "Email Alerts (systemd)" = "recipes/email-alerts-systemd.md" },
+        { "Slack Alerts (systemd)" = "recipes/slack-alerts-systemd.md" },
+        { "Multi-Action Dispatcher" = "recipes/multi-action-dispatcher.md" },
+    ] },
+    { "Examples" = [
+        { "Overview" = "examples.md" },
+        { "Watcher Examples" = "examples/watcher-examples.md" },
+        { "Systemd Examples" = "examples/systemd-examples.md" },
+        { "Other Command Examples" = "examples/other-command-examples.md" },
     ] },
     { "Releases" = "https://github.com/threatpatrols/arpwitch/releases" },
     { "GitHub" = "https://github.com/threatpatrols" },

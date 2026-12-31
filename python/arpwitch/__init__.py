@@ -1,4 +1,4 @@
-"""arpwitch — Rust-powered ARP/NDP monitor, OUI lookup, frame parser, and datafile query library."""
+"""arpwitch - Rust-powered ARP/NDP monitor, OUI lookup, frame parser, and datafile query library."""
 
 from __future__ import annotations
 

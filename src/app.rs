@@ -36,7 +36,7 @@ fn install_sighup_handler() {
 pub fn run_cli(raw_args: Vec<OsString>) -> u8 {
     let legacy = detect_legacy_flags(&raw_args);
     if !legacy.is_empty() {
-        eprintln!("arpwitch v{VERSION} — CLI flags changed in v1.0.0:");
+        eprintln!("arpwitch v{VERSION} - CLI flags changed in v1.0.0:");
         for notice in legacy {
             eprintln!("  `{}` -> {}", notice.old_flag, notice.guidance);
         }
