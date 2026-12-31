@@ -26,7 +26,7 @@ fn map_err(err: ArpWitchError) -> PyErr {
     }
 }
 
-fn json_to_py(py: Python<'_>, value: &serde_json::Value) -> PyResult<PyObject> {
+fn json_to_py(py: Python<'_>, value: &serde_json::Value) -> PyResult<Py<PyAny>> {
     match value {
         serde_json::Value::Null => Ok(py.None()),
         serde_json::Value::Bool(b) => Ok(PyBool::new(py, *b).to_owned().into_any().unbind()),
@@ -133,7 +133,7 @@ impl PyDatafile {
     }
 
     /// Query by exact IPv4/IPv6, MAC, CIDR (`192.168.1.0/24`, `fe80::/10`), vendor substring, or `"all"`.
-    fn query(&self, py: Python<'_>, query: &str) -> PyResult<PyObject> {
+    fn query(&self, py: Python<'_>, query: &str) -> PyResult<Py<PyAny>> {
         let val = self.data.query(query);
         json_to_py(py, &val)
     }
@@ -145,7 +145,7 @@ impl PyDatafile {
     }
 
     /// Return summary statistics for the datafile as a dict.
-    fn stats(&self, py: Python<'_>) -> PyResult<PyObject> {
+    fn stats(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let val = serde_json::to_value(self.data.stats())
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
         json_to_py(py, &val)
@@ -165,7 +165,7 @@ fn parse_ethernet_frame(
     frame: &[u8],
     ndp: bool,
     iface: Option<String>,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     let Some(pkt) = rust_parse_ethernet_frame(frame, iface, ndp) else {
         return Ok(py.None());
     };
@@ -255,10 +255,10 @@ impl PySniffer {
 
     /// Wait up to `timeout_ms` for the next triggered ARP/NDP event dict, or return `None` on timeout.
     #[pyo3(signature = (timeout_ms=1000))]
-    fn next_event(&self, py: Python<'_>, timeout_ms: u64) -> PyResult<PyObject> {
+    fn next_event(&self, py: Python<'_>, timeout_ms: u64) -> PyResult<Py<PyAny>> {
         let timeout = Duration::from_millis(timeout_ms);
         let event_json: Option<serde_json::Value> = py
-            .allow_threads(|| -> Result<_, ArpWitchError> {
+            .detach(|| -> Result<_, ArpWitchError> {
                 let mut st = self
                     .state
                     .lock()
@@ -312,7 +312,7 @@ impl PySniffer {
         slf
     }
 
-    fn __next__(&self, py: Python<'_>) -> PyResult<PyObject> {
+    fn __next__(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return Err(PyStopIteration::new_err(()));
@@ -347,7 +347,7 @@ fn cli_main(py: Python<'_>, argv: Option<Vec<String>>) -> u8 {
         Some(v) => v.into_iter().map(OsString::from).collect(),
         None => std::env::args_os().collect(),
     };
-    py.allow_threads(|| run_cli(args))
+    py.detach(|| run_cli(args))
 }
 
 #[pymodule]
